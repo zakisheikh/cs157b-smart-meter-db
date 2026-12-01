@@ -1,0 +1,24 @@
+SELECT read_at, sum(kwh) AS total_kwh FROM lab.reading_flat
+WHERE read_at >= '2025-03-12 00:00:00+00' AND read_at < '2025-03-13 00:00:00+00'
+GROUP BY read_at ORDER BY read_at
+
+Sort  (cost=2897.03..2899.54 rows=1004 width=40) (actual time=0.614..0.615 rows=48 loops=1)
+  Sort Key: read_at
+  Sort Method: quicksort  Memory: 26kB
+  Buffers: shared hit=130
+  ->  HashAggregate  (cost=2834.42..2846.97 rows=1004 width=40) (actual time=0.601..0.610 rows=48 loops=1)
+        Group Key: read_at
+        Batches: 1  Memory Usage: 97kB
+        Buffers: shared hit=130
+        ->  Bitmap Heap Scan on reading_flat  (cost=3.59..2829.26 rows=1032 width=13) (actual time=0.439..0.529 rows=949 loops=1)
+              Recheck Cond: ((read_at >= '2025-03-12 00:00:00+00'::timestamp with time zone) AND (read_at < '2025-03-13 00:00:00+00'::timestamp with time zone))
+              Rows Removed by Index Recheck: 16343
+              Heap Blocks: lossy=128
+              Buffers: shared hit=130
+              ->  Bitmap Index Scan on ix  (cost=0.00..3.33 rows=16578 width=0) (actual time=0.005..0.005 rows=1280 loops=1)
+                    Index Cond: ((read_at >= '2025-03-12 00:00:00+00'::timestamp with time zone) AND (read_at < '2025-03-13 00:00:00+00'::timestamp with time zone))
+                    Buffers: shared hit=2
+Planning:
+  Buffers: shared hit=1
+Planning Time: 0.008 ms
+Execution Time: 0.631 ms

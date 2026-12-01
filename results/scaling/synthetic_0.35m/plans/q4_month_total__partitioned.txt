@@ -1,0 +1,13 @@
+SELECT meter_id, sum(kwh) AS kwh FROM meter_reading
+WHERE read_at >= '2025-03-01 00:00:00+00' AND read_at < '2025-04-01 00:00:00+00'
+GROUP BY meter_id
+
+HashAggregate  (cost=823.45..823.70 rows=20 width=36) (actual time=4.138..4.140 rows=20 loops=1)
+  Group Key: meter_reading.meter_id
+  Batches: 1  Memory Usage: 24kB
+  Buffers: shared hit=232
+  ->  Seq Scan on meter_reading_2025_03 meter_reading  (cost=0.00..675.61 rows=29568 width=9) (actual time=0.002..1.462 rows=29574 loops=1)
+        Filter: ((read_at >= '2025-03-01 00:00:00+00'::timestamp with time zone) AND (read_at < '2025-04-01 00:00:00+00'::timestamp with time zone))
+        Buffers: shared hit=232
+Planning Time: 0.032 ms
+Execution Time: 4.144 ms

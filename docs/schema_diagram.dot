@@ -1,0 +1,77 @@
+// Relational schema: one box per table, PK columns marked PK, arrows go from a foreign
+// key to the table it references. Render: dot -Tpng schema_diagram.dot -o schema_diagram.png
+digraph Schema {
+  graph [rankdir=RL, fontname="Helvetica", nodesep=0.3, ranksep=0.6, pad=0.2];
+  node  [shape=plain, fontname="Helvetica", fontsize=9];
+  edge  [color="#555555", arrowsize=0.6];
+
+  service_area [label=<<table border="0" cellborder="1" cellspacing="0" cellpadding="3">
+    <tr><td bgcolor="#1f4e79"><font color="white"><b>service_area</b></font></td></tr>
+    <tr><td align="left">PK postcode</td></tr><tr><td align="left">city</td></tr><tr><td align="left">region</td></tr></table>>];
+  customer [label=<<table border="0" cellborder="1" cellspacing="0" cellpadding="3">
+    <tr><td bgcolor="#1f4e79"><font color="white"><b>customer</b></font></td></tr>
+    <tr><td align="left">PK customer_id</td></tr><tr><td align="left">full_name</td></tr>
+    <tr><td align="left">email UNIQUE</td></tr><tr><td align="left">phone, created_at</td></tr></table>>];
+  tariff [label=<<table border="0" cellborder="1" cellspacing="0" cellpadding="3">
+    <tr><td bgcolor="#1f4e79"><font color="white"><b>tariff</b></font></td></tr>
+    <tr><td align="left">PK tariff_id</td></tr><tr><td align="left">code UNIQUE, name</td></tr>
+    <tr><td align="left">standing_charge</td></tr></table>>];
+  tariff_band [label=<<table border="0" cellborder="1" cellspacing="0" cellpadding="3">
+    <tr><td bgcolor="#1f4e79"><font color="white"><b>tariff_band</b></font></td></tr>
+    <tr><td align="left">PK,FK tariff_id</td></tr><tr><td align="left">PK band</td></tr>
+    <tr><td align="left">rate_per_kwh</td></tr></table>>];
+  tariff_slot [label=<<table border="0" cellborder="1" cellspacing="0" cellpadding="3">
+    <tr><td bgcolor="#1f4e79"><font color="white"><b>tariff_slot</b></font></td></tr>
+    <tr><td align="left">PK,FK tariff_id</td></tr><tr><td align="left">PK slot (0-47)</td></tr>
+    <tr><td align="left">FK band</td></tr></table>>];
+  premise [label=<<table border="0" cellborder="1" cellspacing="0" cellpadding="3">
+    <tr><td bgcolor="#1f4e79"><font color="white"><b>premise</b></font></td></tr>
+    <tr><td align="left">PK premise_id</td></tr><tr><td align="left">FK customer_id</td></tr>
+    <tr><td align="left">address_line</td></tr><tr><td align="left">FK postcode</td></tr>
+    <tr><td align="left">FK tariff_id</td></tr><tr><td align="left">has_solar</td></tr></table>>];
+  meter [label=<<table border="0" cellborder="1" cellspacing="0" cellpadding="3">
+    <tr><td bgcolor="#1f4e79"><font color="white"><b>meter</b></font></td></tr>
+    <tr><td align="left">PK meter_id</td></tr><tr><td align="left">FK premise_id</td></tr>
+    <tr><td align="left">serial_no UNIQUE</td></tr><tr><td align="left">installed_on, status</td></tr></table>>];
+  meter_reading [label=<<table border="0" cellborder="1" cellspacing="0" cellpadding="3">
+    <tr><td bgcolor="#c55a11"><font color="white"><b>meter_reading</b> (partitioned by month)</font></td></tr>
+    <tr><td align="left">PK,FK meter_id</td></tr><tr><td align="left">PK read_at</td></tr>
+    <tr><td align="left">kwh, quality, received_at</td></tr></table>>];
+  billing_run [label=<<table border="0" cellborder="1" cellspacing="0" cellpadding="3">
+    <tr><td bgcolor="#1f4e79"><font color="white"><b>billing_run</b></font></td></tr>
+    <tr><td align="left">PK run_id</td></tr><tr><td align="left">period_start, period_end</td></tr>
+    <tr><td align="left">started_at, finished_at, status, invoices</td></tr></table>>];
+  invoice [label=<<table border="0" cellborder="1" cellspacing="0" cellpadding="3">
+    <tr><td bgcolor="#1f4e79"><font color="white"><b>invoice</b></font></td></tr>
+    <tr><td align="left">PK invoice_id</td></tr><tr><td align="left">FK premise_id</td></tr>
+    <tr><td align="left">FK run_id</td></tr><tr><td align="left">period_start, period_end</td></tr>
+    <tr><td align="left">standing_charge, status, issued_at</td></tr>
+    <tr><td align="left">UNIQUE (premise_id, period_start, period_end)</td></tr></table>>];
+  invoice_line [label=<<table border="0" cellborder="1" cellspacing="0" cellpadding="3">
+    <tr><td bgcolor="#1f4e79"><font color="white"><b>invoice_line</b></font></td></tr>
+    <tr><td align="left">PK,FK invoice_id</td></tr><tr><td align="left">PK band</td></tr>
+    <tr><td align="left">kwh, rate</td></tr></table>>];
+  payment [label=<<table border="0" cellborder="1" cellspacing="0" cellpadding="3">
+    <tr><td bgcolor="#1f4e79"><font color="white"><b>payment</b></font></td></tr>
+    <tr><td align="left">PK payment_id</td></tr><tr><td align="left">FK invoice_id</td></tr>
+    <tr><td align="left">paid_at, amount, method</td></tr></table>>];
+  alert_rule [label=<<table border="0" cellborder="1" cellspacing="0" cellpadding="3">
+    <tr><td bgcolor="#1f4e79"><font color="white"><b>alert_rule</b></font></td></tr>
+    <tr><td align="left">PK rule_id</td></tr><tr><td align="left">FK premise_id UNIQUE</td></tr>
+    <tr><td align="left">threshold_kwh, active</td></tr></table>>];
+  usage_alert [label=<<table border="0" cellborder="1" cellspacing="0" cellpadding="3">
+    <tr><td bgcolor="#1f4e79"><font color="white"><b>usage_alert</b></font></td></tr>
+    <tr><td align="left">PK alert_id</td></tr><tr><td align="left">FK rule_id</td></tr>
+    <tr><td align="left">FK meter_id</td></tr><tr><td align="left">read_at, observed_kwh, raised_at</td></tr></table>>];
+  rebill_request [label=<<table border="0" cellborder="1" cellspacing="0" cellpadding="3">
+    <tr><td bgcolor="#1f4e79"><font color="white"><b>rebill_request</b></font></td></tr>
+    <tr><td align="left">PK request_id</td></tr><tr><td align="left">FK invoice_id</td></tr>
+    <tr><td align="left">FK meter_id</td></tr><tr><td align="left">read_at, requested_at</td></tr></table>>];
+
+  premise -> customer; premise -> service_area; premise -> tariff;
+  tariff_band -> tariff; tariff_slot -> tariff_band;
+  meter -> premise; meter_reading -> meter;
+  invoice -> premise; invoice -> billing_run; invoice_line -> invoice; payment -> invoice;
+  alert_rule -> premise; usage_alert -> alert_rule; usage_alert -> meter;
+  rebill_request -> invoice; rebill_request -> meter;
+}

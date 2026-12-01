@@ -1,0 +1,70 @@
+SELECT sa.region, date_trunc('month', r.read_at AT TIME ZONE 'UTC') AS month, sum(r.kwh) AS kwh
+FROM meter_reading r
+JOIN meter m ON m.meter_id = r.meter_id
+JOIN premise p ON p.premise_id = m.premise_id
+JOIN service_area sa ON sa.postcode = p.postcode
+GROUP BY sa.region, month ORDER BY sa.region, month
+
+Sort  (cost=20721.13..20852.71 rows=52629 width=49) (actual time=159.961..159.964 rows=36 loops=1)
+  Sort Key: sa.region, (date_trunc('month'::text, (r.read_at AT TIME ZONE 'UTC'::text)))
+  Sort Method: quicksort  Memory: 26kB
+  Buffers: shared hit=2582
+  ->  HashAggregate  (cost=15673.07..16594.08 rows=52629 width=49) (actual time=159.815..159.952 rows=36 loops=1)
+        Group Key: sa.region, date_trunc('month'::text, (r.read_at AT TIME ZONE 'UTC'::text))
+        Batches: 1  Memory Usage: 1569kB
+        Buffers: shared hit=2582
+        ->  Hash Join  (cost=4.12..13062.05 rows=348137 width=21) (actual time=0.020..124.665 rows=348136 loops=1)
+              Hash Cond: (p.postcode = sa.postcode)
+              Buffers: shared hit=2582
+              ->  Hash Join  (cost=2.90..10018.97 rows=348137 width=18) (actual time=0.014..77.902 rows=348136 loops=1)
+                    Hash Cond: (m.premise_id = p.premise_id)
+                    Buffers: shared hit=2581
+                    ->  Hash Join  (cost=1.45..8910.01 rows=348137 width=16) (actual time=0.008..52.645 rows=348136 loops=1)
+                          Hash Cond: (r.meter_id = m.meter_id)
+                          Buffers: shared hit=2580
+                          ->  Append  (cost=0.00..7801.05 rows=348137 width=16) (actual time=0.001..27.633 rows=348136 loops=1)
+                                Buffers: shared hit=2579
+                                ->  Seq Scan on meter_reading_2025_01 r_1  (cost=0.00..514.53 rows=29553 width=17) (actual time=0.001..1.265 rows=29553 loops=1)
+                                      Buffers: shared hit=219
+                                ->  Seq Scan on meter_reading_2025_02 r_2  (cost=0.00..465.09 rows=26709 width=17) (actual time=0.001..1.136 rows=26709 loops=1)
+                                      Buffers: shared hit=198
+                                ->  Seq Scan on meter_reading_2025_03 r_3  (cost=0.00..514.74 rows=29574 width=17) (actual time=0.002..1.244 rows=29574 loops=1)
+                                      Buffers: shared hit=219
+                                ->  Seq Scan on meter_reading_2025_04 r_4  (cost=0.00..498.27 rows=28627 width=17) (actual time=0.002..1.205 rows=28627 loops=1)
+                                      Buffers: shared hit=212
+                                ->  Seq Scan on meter_reading_2025_05 r_5  (cost=0.00..514.51 rows=29551 width=16) (actual time=0.001..1.223 rows=29551 loops=1)
+                                      Buffers: shared hit=219
+                                ->  Seq Scan on meter_reading_2025_06 r_6  (cost=0.00..498.21 rows=28621 width=16) (actual time=0.001..1.169 rows=28621 loops=1)
+                                      Buffers: shared hit=212
+                                ->  Seq Scan on meter_reading_2025_07 r_7  (cost=0.00..514.90 rows=29590 width=16) (actual time=0.001..1.346 rows=29590 loops=1)
+                                      Buffers: shared hit=219
+                                ->  Seq Scan on meter_reading_2025_08 r_8  (cost=0.00..514.85 rows=29585 width=16) (actual time=0.003..1.232 rows=29585 loops=1)
+                                      Buffers: shared hit=219
+                                ->  Seq Scan on meter_reading_2025_09 r_9  (cost=0.00..497.72 rows=28572 width=16) (actual time=0.001..1.253 rows=28572 loops=1)
+                                      Buffers: shared hit=212
+                                ->  Seq Scan on meter_reading_2025_10 r_10  (cost=0.00..514.78 rows=29578 width=16) (actual time=0.001..1.233 rows=29578 loops=1)
+                                      Buffers: shared hit=219
+                                ->  Seq Scan on meter_reading_2025_11 r_11  (cost=0.00..498.08 rows=28608 width=17) (actual time=0.001..1.475 rows=28608 loops=1)
+                                      Buffers: shared hit=212
+                                ->  Seq Scan on meter_reading_2025_12 r_12  (cost=0.00..514.68 rows=29568 width=17) (actual time=0.002..1.240 rows=29568 loops=1)
+                                      Buffers: shared hit=219
+                                ->  Seq Scan on meter_reading_default r_13  (cost=0.00..0.00 rows=1 width=26) (actual time=0.001..0.001 rows=0 loops=1)
+                          ->  Hash  (cost=1.20..1.20 rows=20 width=8) (actual time=0.004..0.004 rows=20 loops=1)
+                                Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                                Buffers: shared hit=1
+                                ->  Seq Scan on meter m  (cost=0.00..1.20 rows=20 width=8) (actual time=0.001..0.002 rows=20 loops=1)
+                                      Buffers: shared hit=1
+                    ->  Hash  (cost=1.20..1.20 rows=20 width=10) (actual time=0.004..0.004 rows=20 loops=1)
+                          Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                          Buffers: shared hit=1
+                          ->  Seq Scan on premise p  (cost=0.00..1.20 rows=20 width=10) (actual time=0.001..0.002 rows=20 loops=1)
+                                Buffers: shared hit=1
+              ->  Hash  (cost=1.10..1.10 rows=10 width=15) (actual time=0.004..0.004 rows=10 loops=1)
+                    Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                    Buffers: shared hit=1
+                    ->  Seq Scan on service_area sa  (cost=0.00..1.10 rows=10 width=15) (actual time=0.001..0.002 rows=10 loops=1)
+                          Buffers: shared hit=1
+Planning:
+  Buffers: shared hit=21
+Planning Time: 0.247 ms
+Execution Time: 160.162 ms

@@ -1,0 +1,9 @@
+{
+  "dataset": "synthetic",
+  "meters": 200,
+  "readings": 3480970,
+  "load_seconds": 52.72,
+  "load_rows_per_s": 66022,
+  "meter_reading_total_mb": 356.484,
+  "database_mb": 374.0
+}

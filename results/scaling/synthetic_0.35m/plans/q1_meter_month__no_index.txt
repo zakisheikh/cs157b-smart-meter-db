@@ -1,0 +1,19 @@
+SELECT read_at, kwh FROM lab.reading_flat
+WHERE meter_id = 1 AND read_at >= '2025-03-01 00:00:00+00' AND read_at < '2025-04-01 00:00:00+00'
+ORDER BY read_at
+
+Gather Merge  (cost=7248.73..7345.68 rows=843 width=13) (actual time=4.565..5.211 rows=1478 loops=1)
+  Workers Planned: 1
+  Workers Launched: 1
+  Buffers: shared hit=2682
+  ->  Sort  (cost=6248.72..6250.83 rows=843 width=13) (actual time=3.997..4.014 rows=739 loops=2)
+        Sort Key: read_at
+        Sort Method: quicksort  Memory: 54kB
+        Buffers: shared hit=2682
+        Worker 0:  Sort Method: quicksort  Memory: 52kB
+        ->  Parallel Seq Scan on reading_flat  (cost=0.00..6207.75 rows=843 width=13) (actual time=0.573..3.924 rows=739 loops=2)
+              Filter: ((read_at >= '2025-03-01 00:00:00+00'::timestamp with time zone) AND (read_at < '2025-04-01 00:00:00+00'::timestamp with time zone) AND (meter_id = 1))
+              Rows Removed by Filter: 173329
+              Buffers: shared hit=2624
+Planning Time: 0.021 ms
+Execution Time: 5.246 ms

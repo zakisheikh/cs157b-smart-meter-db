@@ -1,0 +1,37 @@
+{
+  "S2B_correction_after_request": {
+    "READ COMMITTED": {
+      "outcome": {
+        "I2_correction": "committed",
+        "billing": "committed"
+      },
+      "retried": null,
+      "invoice_kwh": 295.886,
+      "readings_kwh": 295.886,
+      "rebill_requests": 0,
+      "correction_lost": false
+    },
+    "REPEATABLE READ": {
+      "outcome": {
+        "I2_correction": "committed",
+        "billing": "committed"
+      },
+      "retried": null,
+      "invoice_kwh": 294.886,
+      "readings_kwh": 295.886,
+      "rebill_requests": 0,
+      "correction_lost": true
+    },
+    "SERIALIZABLE": {
+      "outcome": {
+        "I2_correction": "committed",
+        "billing": "aborted 40001"
+      },
+      "retried": "billing",
+      "invoice_kwh": 295.886,
+      "readings_kwh": 295.886,
+      "rebill_requests": 0,
+      "correction_lost": false
+    }
+  }
+}

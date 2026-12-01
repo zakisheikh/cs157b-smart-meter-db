@@ -1,0 +1,26 @@
+SELECT meter_id, sum(kwh) AS kwh FROM meter_reading
+WHERE read_at >= '2025-03-01 00:00:00+00' AND read_at < '2025-04-01 00:00:00+00'
+GROUP BY meter_id
+
+Finalize GroupAggregate  (cost=6680.79..6707.79 rows=200 width=36) (actual time=20.904..21.664 rows=200 loops=1)
+  Group Key: meter_reading.meter_id
+  Buffers: shared hit=2199
+  ->  Gather Merge  (cost=6680.79..6703.79 rows=200 width=36) (actual time=20.899..21.571 rows=400 loops=1)
+        Workers Planned: 1
+        Workers Launched: 1
+        Buffers: shared hit=2199
+        ->  Sort  (cost=5680.78..5681.28 rows=200 width=36) (actual time=20.080..20.086 rows=200 loops=2)
+              Sort Key: meter_reading.meter_id
+              Sort Method: quicksort  Memory: 43kB
+              Buffers: shared hit=2199
+              Worker 0:  Sort Method: quicksort  Memory: 43kB
+              ->  Partial HashAggregate  (cost=5670.64..5673.14 rows=200 width=36) (actual time=20.029..20.051 rows=200 loops=2)
+                    Group Key: meter_reading.meter_id
+                    Batches: 1  Memory Usage: 160kB
+                    Buffers: shared hit=2192
+                    Worker 0:  Batches: 1  Memory Usage: 160kB
+                    ->  Parallel Seq Scan on meter_reading_2025_03 meter_reading  (cost=0.00..4801.11 rows=173906 width=8) (actual time=0.004..7.675 rows=147850 loops=2)
+                          Filter: ((read_at >= '2025-03-01 00:00:00+00'::timestamp with time zone) AND (read_at < '2025-04-01 00:00:00+00'::timestamp with time zone))
+                          Buffers: shared hit=2192
+Planning Time: 0.086 ms
+Execution Time: 21.696 ms

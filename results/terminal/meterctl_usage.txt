@@ -1,0 +1,26 @@
+$ .venv/bin/python -m src.meterctl bill --month 2025-06
+billing run 6 for 2025-06-01..2025-07-01: done, 60 invoices in 0.13s
+billed 18,590.8 kWh, $7,070.74
+$ .venv/bin/python -m src.meterctl ingest data/generated/late_readings_2025-06.csv
+ingested 1,703 readings in 0.71s (2,401/s): 1703 new, 0 corrected, 0 retries
+rebill requests +1703, usage alerts +2
+$ .venv/bin/python -m src.meterctl bill --month 2025-06
+billing run 7 for 2025-06-01..2025-07-01: done, 60 invoices in 0.11s
+billed 18,974.9 kWh, $7,197.08
+$ .venv/bin/python -m src.meterctl usage --customer 2 --month 2025-06 | sed -n '1p;23,40p'
+Chen Nguyen | 9809 Bascom Ave, Mountain View | tariff TOU3 | meter SM-000007
+  2025-06-22    6.98 kWh  #################################  (1 missing, 0 est.)
+  2025-06-23    6.25 kWh  ##############################
+  2025-06-24    5.14 kWh  #########################
+  2025-06-25    7.54 kWh  ####################################  (0 missing, 1 est.)
+  2025-06-26    6.37 kWh  ###############################
+  2025-06-27    6.67 kWh  ################################  (1 missing, 0 est.)
+  2025-06-28    5.81 kWh  ############################  (2 missing, 1 est.)
+  2025-06-29    6.58 kWh  ################################
+  2025-06-30    5.70 kWh  ###########################  (1 missing, 0 est.)
+invoice 307 (premise 7) 2025-06-01..2025-07-01 [issued]
+  off_peak     50.109 kWh x $0.2100 = $   10.52
+  standard     77.759 kWh x $0.3100 = $   24.11
+  peak         68.296 kWh x $0.4800 = $   32.78
+  standing charge                         $   16.50
+  total 196.2 kWh                       $   83.91   paid $0.00   balance $83.91

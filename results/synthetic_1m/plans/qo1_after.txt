@@ -1,0 +1,14 @@
+SELECT sum(kwh) FROM meter_reading
+WHERE meter_id = 1 AND read_at >= '2025-03-01 00:00:00+00' AND read_at < '2025-04-01 00:00:00+00'
+
+Aggregate  (cost=713.75..713.76 rows=1 width=32) (actual time=0.345..0.345 rows=1 loops=1)
+  Buffers: shared hit=665
+  ->  Bitmap Heap Scan on meter_reading_2025_03 meter_reading  (cost=27.05..710.04 rows=1485 width=4) (actual time=0.055..0.272 rows=1480 loops=1)
+        Recheck Cond: ((meter_id = 1) AND (read_at >= '2025-03-01 00:00:00+00'::timestamp with time zone) AND (read_at < '2025-04-01 00:00:00+00'::timestamp with time zone))
+        Heap Blocks: exact=657
+        Buffers: shared hit=665
+        ->  Bitmap Index Scan on meter_reading_2025_03_pkey  (cost=0.00..26.68 rows=1485 width=0) (actual time=0.041..0.041 rows=1480 loops=1)
+              Index Cond: ((meter_id = 1) AND (read_at >= '2025-03-01 00:00:00+00'::timestamp with time zone) AND (read_at < '2025-04-01 00:00:00+00'::timestamp with time zone))
+              Buffers: shared hit=8
+Planning Time: 0.025 ms
+Execution Time: 0.356 ms

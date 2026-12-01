@@ -1,0 +1,10 @@
+SELECT read_at, kwh FROM lab.reading_flat
+WHERE meter_id = 1 AND read_at >= '2025-03-01 00:00:00+00' AND read_at < '2025-04-01 00:00:00+00'
+ORDER BY read_at
+
+Index Only Scan using ix on reading_flat  (cost=0.42..39.65 rows=1401 width=13) (actual time=0.006..0.083 rows=1478 loops=1)
+  Index Cond: ((meter_id = 1) AND (read_at >= '2025-03-01 00:00:00+00'::timestamp with time zone) AND (read_at < '2025-04-01 00:00:00+00'::timestamp with time zone))
+  Heap Fetches: 0
+  Buffers: shared hit=12
+Planning Time: 0.009 ms
+Execution Time: 0.114 ms

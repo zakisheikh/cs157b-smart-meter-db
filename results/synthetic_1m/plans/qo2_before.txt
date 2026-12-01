@@ -1,0 +1,86 @@
+SELECT r.meter_id, r.read_at, r.kwh
+FROM meter_reading r
+JOIN (SELECT meter_id, max(read_at) AS last_at FROM meter_reading GROUP BY meter_id) l
+  ON l.meter_id = r.meter_id AND l.last_at = r.read_at
+
+Nested Loop  (cost=19231.10..21077.38 rows=60 width=16) (actual time=51.534..52.436 rows=60 loops=1)
+  Buffers: shared hit=7986
+  ->  Finalize GroupAggregate  (cost=19230.68..19245.88 rows=60 width=12) (actual time=51.511..52.317 rows=60 loops=1)
+        Group Key: meter_reading.meter_id
+        Buffers: shared hit=7746
+        ->  Gather Merge  (cost=19230.68..19244.68 rows=120 width=12) (actual time=51.508..52.296 rows=180 loops=1)
+              Workers Planned: 2
+              Workers Launched: 2
+              Buffers: shared hit=7746
+              ->  Sort  (cost=18230.66..18230.81 rows=60 width=12) (actual time=50.163..50.167 rows=60 loops=3)
+                    Sort Key: meter_reading.meter_id
+                    Sort Method: quicksort  Memory: 27kB
+                    Buffers: shared hit=7746
+                    Worker 0:  Sort Method: quicksort  Memory: 27kB
+                    Worker 1:  Sort Method: quicksort  Memory: 27kB
+                    ->  Partial HashAggregate  (cost=18228.28..18228.88 rows=60 width=12) (actual time=50.137..50.142 rows=60 loops=3)
+                          Group Key: meter_reading.meter_id
+                          Batches: 1  Memory Usage: 24kB
+                          Buffers: shared hit=7732
+                          Worker 0:  Batches: 1  Memory Usage: 24kB
+                          Worker 1:  Batches: 1  Memory Usage: 24kB
+                          ->  Parallel Append  (cost=0.00..16052.22 rows=435213 width=12) (actual time=0.005..27.135 rows=348169 loops=3)
+                                Buffers: shared hit=7732
+                                ->  Parallel Seq Scan on meter_reading_2025_10 meter_reading_10  (cost=0.00..1179.32 rows=52232 width=12) (actual time=0.005..3.602 rows=88794 loops=1)
+                                      Buffers: shared hit=657
+                                ->  Parallel Seq Scan on meter_reading_2025_03 meter_reading_3  (cost=0.00..1179.06 rows=52206 width=12) (actual time=0.004..3.636 rows=88750 loops=1)
+                                      Buffers: shared hit=657
+                                ->  Parallel Seq Scan on meter_reading_2025_07 meter_reading_7  (cost=0.00..1179.04 rows=52204 width=12) (actual time=0.003..3.698 rows=88747 loops=1)
+                                      Buffers: shared hit=657
+                                ->  Parallel Seq Scan on meter_reading_2025_12 meter_reading_12  (cost=0.00..1178.55 rows=52155 width=12) (actual time=0.006..3.666 rows=88664 loops=1)
+                                      Buffers: shared hit=657
+                                ->  Parallel Seq Scan on meter_reading_2025_01 meter_reading_1  (cost=0.00..1178.26 rows=52126 width=12) (actual time=0.003..3.699 rows=88614 loops=1)
+                                      Buffers: shared hit=657
+                                ->  Parallel Seq Scan on meter_reading_2025_05 meter_reading_5  (cost=0.00..1177.97 rows=52197 width=12) (actual time=0.004..3.587 rows=88735 loops=1)
+                                      Buffers: shared hit=656
+                                ->  Parallel Seq Scan on meter_reading_2025_08 meter_reading_8  (cost=0.00..1177.74 rows=52174 width=12) (actual time=0.009..1.234 rows=29565 loops=3)
+                                      Buffers: shared hit=656
+                                ->  Parallel Seq Scan on meter_reading_2025_11 meter_reading_11  (cost=0.00..1140.75 rows=50475 width=12) (actual time=0.006..1.744 rows=42904 loops=2)
+                                      Buffers: shared hit=636
+                                ->  Parallel Seq Scan on meter_reading_2025_04 meter_reading_4  (cost=0.00..1140.05 rows=50505 width=12) (actual time=0.002..3.437 rows=85859 loops=1)
+                                      Buffers: shared hit=635
+                                ->  Parallel Seq Scan on meter_reading_2025_09 meter_reading_9  (cost=0.00..1139.94 rows=50494 width=12) (actual time=0.002..3.422 rows=85839 loops=1)
+                                      Buffers: shared hit=635
+                                ->  Parallel Seq Scan on meter_reading_2025_06 meter_reading_6  (cost=0.00..1139.84 rows=50484 width=12) (actual time=0.002..3.512 rows=85823 loops=1)
+                                      Buffers: shared hit=635
+                                ->  Parallel Seq Scan on meter_reading_2025_02 meter_reading_2  (cost=0.00..1065.64 rows=47164 width=12) (actual time=0.003..3.346 rows=80178 loops=1)
+                                      Buffers: shared hit=594
+                                ->  Parallel Seq Scan on meter_reading_default meter_reading_13  (cost=0.00..0.00 rows=1 width=12) (actual time=0.001..0.001 rows=0 loops=1)
+  ->  Append  (cost=0.42..30.40 rows=13 width=16) (actual time=0.002..0.002 rows=1 loops=60)
+        Buffers: shared hit=240
+        ->  Index Scan using meter_reading_2025_01_pkey on meter_reading_2025_01 r_1  (cost=0.42..2.53 rows=1 width=16) (never executed)
+              Index Cond: ((meter_id = meter_reading.meter_id) AND (read_at = (max(meter_reading.read_at))))
+        ->  Index Scan using meter_reading_2025_02_pkey on meter_reading_2025_02 r_2  (cost=0.42..2.53 rows=1 width=16) (never executed)
+              Index Cond: ((meter_id = meter_reading.meter_id) AND (read_at = (max(meter_reading.read_at))))
+        ->  Index Scan using meter_reading_2025_03_pkey on meter_reading_2025_03 r_3  (cost=0.42..2.53 rows=1 width=16) (never executed)
+              Index Cond: ((meter_id = meter_reading.meter_id) AND (read_at = (max(meter_reading.read_at))))
+        ->  Index Scan using meter_reading_2025_04_pkey on meter_reading_2025_04 r_4  (cost=0.42..2.53 rows=1 width=16) (never executed)
+              Index Cond: ((meter_id = meter_reading.meter_id) AND (read_at = (max(meter_reading.read_at))))
+        ->  Index Scan using meter_reading_2025_05_pkey on meter_reading_2025_05 r_5  (cost=0.42..2.53 rows=1 width=16) (never executed)
+              Index Cond: ((meter_id = meter_reading.meter_id) AND (read_at = (max(meter_reading.read_at))))
+        ->  Index Scan using meter_reading_2025_06_pkey on meter_reading_2025_06 r_6  (cost=0.42..2.53 rows=1 width=16) (never executed)
+              Index Cond: ((meter_id = meter_reading.meter_id) AND (read_at = (max(meter_reading.read_at))))
+        ->  Index Scan using meter_reading_2025_07_pkey on meter_reading_2025_07 r_7  (cost=0.42..2.53 rows=1 width=16) (never executed)
+              Index Cond: ((meter_id = meter_reading.meter_id) AND (read_at = (max(meter_reading.read_at))))
+        ->  Index Scan using meter_reading_2025_08_pkey on meter_reading_2025_08 r_8  (cost=0.42..2.53 rows=1 width=16) (never executed)
+              Index Cond: ((meter_id = meter_reading.meter_id) AND (read_at = (max(meter_reading.read_at))))
+        ->  Index Scan using meter_reading_2025_09_pkey on meter_reading_2025_09 r_9  (cost=0.42..2.53 rows=1 width=16) (never executed)
+              Index Cond: ((meter_id = meter_reading.meter_id) AND (read_at = (max(meter_reading.read_at))))
+        ->  Index Scan using meter_reading_2025_10_pkey on meter_reading_2025_10 r_10  (cost=0.42..2.53 rows=1 width=16) (never executed)
+              Index Cond: ((meter_id = meter_reading.meter_id) AND (read_at = (max(meter_reading.read_at))))
+        ->  Index Scan using meter_reading_2025_11_pkey on meter_reading_2025_11 r_11  (cost=0.42..2.53 rows=1 width=16) (never executed)
+              Index Cond: ((meter_id = meter_reading.meter_id) AND (read_at = (max(meter_reading.read_at))))
+        ->  Index Scan using meter_reading_2025_12_pkey on meter_reading_2025_12 r_12  (cost=0.42..2.53 rows=1 width=16) (actual time=0.001..0.001 rows=1 loops=60)
+              Index Cond: ((meter_id = meter_reading.meter_id) AND (read_at = (max(meter_reading.read_at))))
+              Buffers: shared hit=240
+        ->  Seq Scan on meter_reading_default r_13  (cost=0.00..0.00 rows=1 width=26) (never executed)
+              Filter: ((meter_id = meter_reading.meter_id) AND (read_at = (max(meter_reading.read_at))))
+Planning:
+  Buffers: shared hit=2
+Planning Time: 0.200 ms
+Execution Time: 52.510 ms

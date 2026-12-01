@@ -1,0 +1,13 @@
+SELECT meter_id, sum(kwh) AS kwh FROM lab.reading_flat
+WHERE read_at >= '2025-03-01 00:00:00+00' AND read_at < '2025-04-01 00:00:00+00'
+GROUP BY meter_id
+
+HashAggregate  (cost=2913.95..2914.70 rows=60 width=36) (actual time=12.503..12.508 rows=60 loops=1)
+  Group Key: meter_id
+  Batches: 1  Memory Usage: 48kB
+  Buffers: shared hit=734
+  ->  Index Scan using ix on reading_flat  (cost=0.42..2476.95 rows=87401 width=8) (actual time=0.005..3.983 rows=88750 loops=1)
+        Index Cond: ((read_at >= '2025-03-01 00:00:00+00'::timestamp with time zone) AND (read_at < '2025-04-01 00:00:00+00'::timestamp with time zone))
+        Buffers: shared hit=734
+Planning Time: 0.010 ms
+Execution Time: 12.519 ms

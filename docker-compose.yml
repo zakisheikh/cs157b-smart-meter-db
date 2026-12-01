@@ -1,0 +1,51 @@
+# Starts the PostgreSQL 16 server used by every script in this repo.
+# Memory settings are sized for a laptop where Docker gets about 8 GB of RAM.
+services:
+  db:
+    image: postgres:16.6-alpine
+    container_name: meterdb
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: meter
+      POSTGRES_PASSWORD: meter
+      POSTGRES_DB: meterdb
+    ports:
+      - "5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./sql:/sql:ro
+    shm_size: 1g
+    command:
+      - postgres
+      - -c
+      - shared_buffers=1GB
+      - -c
+      - effective_cache_size=3GB
+      - -c
+      - work_mem=32MB
+      - -c
+      - maintenance_work_mem=256MB
+      - -c
+      - random_page_cost=1.1
+      - -c
+      - max_wal_size=512MB
+      - -c
+      - min_wal_size=80MB
+      - -c
+      - jit=off
+      - -c
+      - track_io_timing=on
+      - -c
+      - max_connections=60
+      - -c
+      - deadlock_timeout=200ms
+      - -c
+      - log_lock_waits=on
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U meter -d meterdb"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  pgdata:

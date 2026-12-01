@@ -1,0 +1,3 @@
+operation,median_ms,min_ms,max_ms,runs
+refresh_mv,161.708,159.635,161.915,3
+refresh_mv_concurrently,233.227,231.574,235.014,3

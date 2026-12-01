@@ -1,0 +1,17 @@
+SELECT read_at, sum(kwh) AS total_kwh FROM meter_reading
+WHERE read_at >= '2025-03-12 00:00:00+00' AND read_at < '2025-03-13 00:00:00+00'
+GROUP BY read_at ORDER BY read_at
+
+GroupAggregate  (cost=2154.70..2212.60 rows=2895 width=40) (actual time=2.043..2.294 rows=48 loops=1)
+  Group Key: meter_reading.read_at
+  Buffers: shared hit=657
+  ->  Sort  (cost=2154.70..2161.94 rows=2895 width=12) (actual time=2.037..2.098 rows=2865 loops=1)
+        Sort Key: meter_reading.read_at
+        Sort Method: quicksort  Memory: 208kB
+        Buffers: shared hit=657
+        ->  Seq Scan on meter_reading_2025_03 meter_reading  (cost=0.00..1988.25 rows=2895 width=12) (actual time=0.596..1.889 rows=2865 loops=1)
+              Filter: ((read_at >= '2025-03-12 00:00:00+00'::timestamp with time zone) AND (read_at < '2025-03-13 00:00:00+00'::timestamp with time zone))
+              Rows Removed by Filter: 85885
+              Buffers: shared hit=657
+Planning Time: 0.021 ms
+Execution Time: 2.304 ms

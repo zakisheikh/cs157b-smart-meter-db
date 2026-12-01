@@ -1,0 +1,7 @@
+rep,method,seconds,wal_mb,rows_deleted
+0,delete_rows,0.0264,9.89,88750
+0,drop_partition,0.0017,0.072,0
+1,delete_rows,0.0236,9.89,88750
+1,drop_partition,0.0016,0.046,0
+2,delete_rows,0.0235,9.89,88750
+2,drop_partition,0.0016,0.087,0

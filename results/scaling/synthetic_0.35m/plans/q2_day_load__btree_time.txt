@@ -1,0 +1,12 @@
+SELECT read_at, sum(kwh) AS total_kwh FROM lab.reading_flat
+WHERE read_at >= '2025-03-12 00:00:00+00' AND read_at < '2025-03-13 00:00:00+00'
+GROUP BY read_at ORDER BY read_at
+
+GroupAggregate  (cost=0.42..45.14 rows=931 width=40) (actual time=0.009..0.120 rows=48 loops=1)
+  Group Key: read_at
+  Buffers: shared hit=12
+  ->  Index Scan using ix on reading_flat  (cost=0.42..28.72 rows=955 width=13) (actual time=0.005..0.048 rows=949 loops=1)
+        Index Cond: ((read_at >= '2025-03-12 00:00:00+00'::timestamp with time zone) AND (read_at < '2025-03-13 00:00:00+00'::timestamp with time zone))
+        Buffers: shared hit=12
+Planning Time: 0.010 ms
+Execution Time: 0.125 ms

@@ -1,0 +1,35 @@
+SELECT meter_id, sum(kwh) AS kwh FROM lab.reading_flat
+WHERE read_at >= '2025-03-01 00:00:00+00' AND read_at < '2025-04-01 00:00:00+00'
+GROUP BY meter_id
+
+Finalize GroupAggregate  (cost=9576.51..9592.17 rows=60 width=36) (actual time=4.966..5.737 rows=60 loops=1)
+  Group Key: meter_id
+  Buffers: shared hit=784
+  ->  Gather Merge  (cost=9576.51..9590.52 rows=120 width=36) (actual time=4.963..5.700 rows=180 loops=1)
+        Workers Planned: 2
+        Workers Launched: 2
+        Buffers: shared hit=784
+        ->  Sort  (cost=8576.49..8576.64 rows=60 width=36) (actual time=4.040..4.041 rows=60 loops=3)
+              Sort Key: meter_id
+              Sort Method: quicksort  Memory: 30kB
+              Buffers: shared hit=784
+              Worker 0:  Sort Method: quicksort  Memory: 30kB
+              Worker 1:  Sort Method: quicksort  Memory: 30kB
+              ->  Partial HashAggregate  (cost=8573.97..8574.72 rows=60 width=36) (actual time=4.017..4.024 rows=60 loops=3)
+                    Group Key: meter_id
+                    Batches: 1  Memory Usage: 48kB
+                    Buffers: shared hit=770
+                    Worker 0:  Batches: 1  Memory Usage: 48kB
+                    Worker 1:  Batches: 1  Memory Usage: 48kB
+                    ->  Parallel Bitmap Heap Scan on reading_flat  (cost=25.07..8394.18 rows=35958 width=8) (actual time=0.165..1.678 rows=29583 loops=3)
+                          Recheck Cond: ((read_at >= '2025-03-01 00:00:00+00'::timestamp with time zone) AND (read_at < '2025-04-01 00:00:00+00'::timestamp with time zone))
+                          Rows Removed by Index Recheck: 5014
+                          Heap Blocks: lossy=355
+                          Buffers: shared hit=770
+                          ->  Bitmap Index Scan on ix  (cost=0.00..3.49 rows=102738 width=0) (actual time=0.051..0.051 rows=7680 loops=1)
+                                Index Cond: ((read_at >= '2025-03-01 00:00:00+00'::timestamp with time zone) AND (read_at < '2025-04-01 00:00:00+00'::timestamp with time zone))
+                                Buffers: shared hit=2
+Planning:
+  Buffers: shared hit=1
+Planning Time: 0.023 ms
+Execution Time: 5.756 ms

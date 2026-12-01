@@ -1,0 +1,9 @@
+SELECT read_at, kwh FROM meter_reading
+WHERE meter_id = 1 AND read_at >= '2025-03-01 00:00:00+00' AND read_at < '2025-04-01 00:00:00+00'
+ORDER BY read_at
+
+Index Scan using meter_reading_2025_03_pkey on meter_reading_2025_03 meter_reading  (cost=0.42..1254.22 rows=1470 width=12) (actual time=0.006..0.263 rows=1479 loops=1)
+  Index Cond: ((meter_id = 1) AND (read_at >= '2025-03-01 00:00:00+00'::timestamp with time zone) AND (read_at < '2025-04-01 00:00:00+00'::timestamp with time zone))
+  Buffers: shared hit=1491
+Planning Time: 0.023 ms
+Execution Time: 0.294 ms

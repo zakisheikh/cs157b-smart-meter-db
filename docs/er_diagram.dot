@@ -1,0 +1,99 @@
+// ER diagram in Chen-style notation for entities and relationships (attributes are listed inside the
+// entity boxes instead of drawn as ovals). Two panels: (a) customers, premises, tariffs, meters and
+// readings; (b) billing. Premise and Meter appear in both panels (grey in panel b).
+// Rounded boxes = entities, double boxes = weak entities, diamonds = relationships, double diamonds =
+// identifying relationships. Key attributes are underlined. Thick line = total participation: every row
+// of that entity takes part in the relationship (all foreign keys in sql/01_schema.sql are NOT NULL).
+// TariffSlot is a weak entity owned by Tariff (key tariff_id + slot); its band is an ordinary
+// many-to-one relationship to TariffBand.
+// Render: dot -Tpng -Gdpi=200 er_diagram.dot -o er_diagram.png ; dot -Tsvg er_diagram.dot -o er_diagram.svg
+graph ER {
+  graph [rankdir=TB, fontname="Helvetica", fontsize=19, nodesep=0.18, ranksep=0.2, pad=0.15, newrank=true,
+         labeljust=l];
+  node  [fontname="Helvetica", fontsize=17];
+  edge  [fontname="Helvetica", fontsize=15];
+
+  subgraph cluster_a {
+    label=<<b>(a) Customers, premises, tariffs, meters and readings</b>>; color="#bbbbbb"; style=rounded;
+    node [shape=box, style="rounded,filled", fillcolor="#eef3f8", color="#1f4e79", peripheries=1, margin="0.12,0.06"];
+    Customer    [label=<<b>Customer</b><br/><u>customer_id</u><br/>full_name, email, phone>];
+    ServiceArea [label=<<b>ServiceArea</b><br/><u>postcode</u><br/>city, region>];
+    Tariff      [label=<<b>Tariff</b><br/><u>tariff_id</u><br/>code, name, standing_charge>];
+    Premise     [label=<<b>Premise</b><br/><u>premise_id</u><br/>address_line, has_solar>];
+    Meter       [label=<<b>Meter</b><br/><u>meter_id</u><br/>serial_no, installed_on, status>];
+    AlertRule   [label=<<b>AlertRule</b><br/><u>rule_id</u><br/>threshold_kwh, active>];
+    UsageAlert  [label=<<b>UsageAlert</b><br/><u>alert_id</u><br/>read_at, observed_kwh>];
+    node [peripheries=2, fillcolor="#fdf1e7", color="#c55a11"];
+    TariffBand  [label=<<b>TariffBand</b><br/><u>band</u> (partial key)<br/>rate_per_kwh>];
+    TariffSlot  [label=<<b>TariffSlot</b><br/><u>slot</u> 0-47 (partial key)>];
+    Reading     [label=<<b>MeterReading</b><br/><u>read_at</u> (partial key)<br/>kwh, quality, received_at>];
+
+    node [shape=diamond, style=filled, fillcolor="#ffffff", color="#444444", peripheries=1, fontsize=15, margin="0.01,0.01"];
+    owns; located_in [label="located\nin"]; on_tariff [label="on\ntariff"]; has_meter [label="has"];
+    sets; raises; alert_meter [label="from"]; in_band [label="in\nband"];
+    node [peripheries=2];
+    priced [label="priced\nby"]; slots [label="has\nslot"]; reports;
+
+    { rank=same; Customer; ServiceArea; Tariff; }
+    { rank=same; Premise; TariffSlot; TariffBand; }
+    { rank=same; AlertRule; Meter; }
+    node [shape=plaintext, style="", fillcolor="white", peripheries=1, fontsize=15];
+    Legend [label=<<table border="1" cellborder="0" cellspacing="0" cellpadding="3" color="#888888">
+      <tr><td align="left"><b>Legend</b> (attributes listed in the box, no ovals)</td></tr>
+      <tr><td align="left">Rounded box: entity</td></tr>
+      <tr><td align="left">Double box: weak entity (key = owner key + partial key)</td></tr>
+      <tr><td align="left">Diamond: relationship</td></tr>
+      <tr><td align="left">Double diamond: identifying relationship</td></tr>
+      <tr><td align="left">1 / N / 0..1: cardinality on that side</td></tr>
+      <tr><td align="left">Thick line: total participation of that entity</td></tr>
+      <tr><td align="left">Underlined: key attribute</td></tr>
+    </table>>];
+    { rank=same; Legend; UsageAlert; Reading; }
+  }
+
+  subgraph cluster_b {
+    label=<<b>(b) Billing</b>>; color="#bbbbbb"; style=rounded;
+    node [shape=box, style="rounded,filled", fillcolor="#eef3f8", color="#1f4e79", peripheries=1, margin="0.12,0.06"];
+    Premise_b   [label=<<b>Premise</b><br/>(panel a)>, fillcolor="#f2f2f2", color="#888888"];
+    BillingRun  [label=<<b>BillingRun</b><br/><u>run_id</u><br/>period_start, period_end, status>];
+    Meter_b     [label=<<b>Meter</b><br/>(panel a)>, fillcolor="#f2f2f2", color="#888888"];
+    Invoice     [label=<<b>Invoice</b><br/><u>invoice_id</u><br/>period_start, period_end,<br/>standing_charge, status>];
+    Payment     [label=<<b>Payment</b><br/><u>payment_id</u><br/>paid_at, amount, method>];
+    RebillRequest [label=<<b>RebillRequest</b><br/><u>request_id</u><br/>read_at, requested_at>];
+    node [peripheries=2, fillcolor="#fdf1e7", color="#c55a11"];
+    InvoiceLine [label=<<b>InvoiceLine</b><br/><u>band</u> (partial key)<br/>kwh, rate>];
+
+    node [shape=diamond, style=filled, fillcolor="#ffffff", color="#444444", peripheries=1, fontsize=15, margin="0.01,0.01"];
+    billed [label="billed\nfor"]; produces; settles; needs; rebill_meter [label="for"];
+    node [peripheries=2];
+    itemized [label="itemized\nby"];
+
+    { rank=same; Premise_b; BillingRun; Meter_b; }
+
+  }
+
+  // panel a (thick = total participation)
+  Customer -- owns [label="1"];                  owns -- Premise [label="N", penwidth=3];
+  Premise -- located_in [label="N", penwidth=3]; located_in -- ServiceArea [label="1"];
+  Premise -- on_tariff [label="N", penwidth=3];  on_tariff -- Tariff [label="1"];
+  Tariff -- priced [label="1"];                  priced -- TariffBand [label="N", penwidth=3];
+  Tariff -- slots [label="1"];                   slots -- TariffSlot [label="N", penwidth=3];
+  TariffSlot -- in_band [label="N", penwidth=3]; in_band -- TariffBand [label="1"];
+  Premise -- has_meter [label="1"];              has_meter -- Meter [label="N (one active)", penwidth=3];
+  Meter:sw -- reports [label="1"];               reports -- Reading [label="N", penwidth=3];
+  Premise -- sets [label="1"];                   sets -- AlertRule [label="0..1", penwidth=3];
+  AlertRule -- raises [label="1"];               raises -- UsageAlert [label="N", penwidth=3];
+  Meter:se -- alert_meter [label="1"];            alert_meter -- UsageAlert [label="N", penwidth=3];
+
+  // panel b
+  Premise_b -- billed [label="1"];               billed -- Invoice [label="N", penwidth=3];
+  BillingRun -- produces [label="1"];            produces -- Invoice [label="N", penwidth=3];
+  Invoice:sw -- itemized [label="1"];            itemized -- InvoiceLine [label="N", penwidth=3];
+  Invoice:s -- settles [label="1"];              settles -- Payment [label="N", penwidth=3];
+  Invoice:se -- needs [label="1"];               needs -- RebillRequest [label="N", penwidth=3];
+  Meter_b -- rebill_meter [label="1"];           rebill_meter -- RebillRequest [label="N", penwidth=3];
+
+  // stack panel b under panel a
+  Reading -- Premise_b [style=invis];
+  UsageAlert -- BillingRun [style=invis];
+}

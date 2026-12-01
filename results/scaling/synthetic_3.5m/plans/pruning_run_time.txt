@@ -1,0 +1,20 @@
+EXECUTE month_q('2025-03-01 00:00:00+00', '2025-04-01 00:00:00+00')
+
+Finalize Aggregate  (cost=57516.20..57516.21 rows=1 width=40) (actual time=13.988..14.780 rows=1 loops=1)
+  Buffers: shared hit=2186
+  ->  Gather  (cost=57515.97..57516.18 rows=2 width=40) (actual time=13.943..14.777 rows=3 loops=1)
+        Workers Planned: 2
+        Workers Launched: 2
+        Buffers: shared hit=2186
+        ->  Partial Aggregate  (cost=56515.97..56515.98 rows=1 width=40) (actual time=12.867..12.867 rows=1 loops=3)
+              Buffers: shared hit=2186
+              ->  Parallel Append  (cost=0.00..56479.71 rows=7253 width=4) (actual time=0.004..8.988 rows=98566 loops=3)
+                    Buffers: shared hit=2186
+                    Subplans Removed: 12
+                    ->  Parallel Seq Scan on meter_reading_2025_03 meter_reading_1  (cost=0.00..4795.11 rows=869 width=4) (actual time=0.004..5.301 rows=98566 loops=3)
+                          Filter: ((read_at >= $1) AND (read_at < $2))
+                          Buffers: shared hit=2186
+Planning:
+  Buffers: shared hit=1
+Planning Time: 0.209 ms
+Execution Time: 14.794 ms

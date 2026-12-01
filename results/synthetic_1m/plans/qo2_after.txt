@@ -1,0 +1,58 @@
+SELECT m.meter_id, r.read_at, r.kwh
+FROM meter m
+CROSS JOIN LATERAL (
+    SELECT read_at, kwh FROM meter_reading x
+    WHERE x.meter_id = m.meter_id ORDER BY read_at DESC LIMIT 1) r
+
+Nested Loop  (cost=5.38..356.83 rows=60 width=16) (actual time=0.052..1.211 rows=60 loops=1)
+  Buffers: shared hit=3001
+  ->  Seq Scan on meter m  (cost=0.00..1.60 rows=60 width=4) (actual time=0.001..0.003 rows=60 loops=1)
+        Buffers: shared hit=1
+  ->  Limit  (cost=5.38..5.91 rows=1 width=12) (actual time=0.020..0.020 rows=1 loops=60)
+        Buffers: shared hit=3000
+        ->  Merge Append  (cost=5.38..9318.08 rows=17409 width=12) (actual time=0.020..0.020 rows=1 loops=60)
+              Sort Key: x.read_at DESC
+              Buffers: shared hit=3000
+              ->  Index Scan Backward using meter_reading_2025_01_pkey on meter_reading_2025_01 x_1  (cost=0.42..756.61 rows=1477 width=12) (actual time=0.002..0.002 rows=1 loops=60)
+                    Index Cond: (meter_id = m.meter_id)
+                    Buffers: shared hit=240
+              ->  Index Scan Backward using meter_reading_2025_02_pkey on meter_reading_2025_02 x_2  (cost=0.42..684.83 rows=1336 width=12) (actual time=0.002..0.002 rows=1 loops=60)
+                    Index Cond: (meter_id = m.meter_id)
+                    Buffers: shared hit=240
+              ->  Index Scan Backward using meter_reading_2025_03_pkey on meter_reading_2025_03 x_3  (cost=0.42..756.67 rows=1479 width=12) (actual time=0.002..0.002 rows=1 loops=60)
+                    Index Cond: (meter_id = m.meter_id)
+                    Buffers: shared hit=240
+              ->  Index Scan Backward using meter_reading_2025_04_pkey on meter_reading_2025_04 x_4  (cost=0.42..731.51 rows=1431 width=12) (actual time=0.001..0.001 rows=1 loops=60)
+                    Index Cond: (meter_id = m.meter_id)
+                    Buffers: shared hit=240
+              ->  Index Scan Backward using meter_reading_2025_05_pkey on meter_reading_2025_05 x_5  (cost=0.42..755.44 rows=1479 width=12) (actual time=0.001..0.001 rows=1 loops=60)
+                    Index Cond: (meter_id = m.meter_id)
+                    Buffers: shared hit=240
+              ->  Index Scan Backward using meter_reading_2025_06_pkey on meter_reading_2025_06 x_6  (cost=0.42..731.58 rows=1430 width=12) (actual time=0.001..0.001 rows=1 loops=60)
+                    Index Cond: (meter_id = m.meter_id)
+                    Buffers: shared hit=240
+              ->  Index Scan Backward using meter_reading_2025_07_pkey on meter_reading_2025_07 x_7  (cost=0.42..756.60 rows=1479 width=12) (actual time=0.001..0.001 rows=1 loops=60)
+                    Index Cond: (meter_id = m.meter_id)
+                    Buffers: shared hit=240
+              ->  Index Scan Backward using meter_reading_2025_08_pkey on meter_reading_2025_08 x_8  (cost=0.42..755.57 rows=1478 width=12) (actual time=0.001..0.001 rows=1 loops=60)
+                    Index Cond: (meter_id = m.meter_id)
+                    Buffers: shared hit=240
+              ->  Index Scan Backward using meter_reading_2025_09_pkey on meter_reading_2025_09 x_9  (cost=0.42..731.61 rows=1431 width=12) (actual time=0.001..0.001 rows=1 loops=60)
+                    Index Cond: (meter_id = m.meter_id)
+                    Buffers: shared hit=240
+              ->  Index Scan Backward using meter_reading_2025_10_pkey on meter_reading_2025_10 x_10  (cost=0.42..756.64 rows=1480 width=12) (actual time=0.002..0.002 rows=1 loops=60)
+                    Index Cond: (meter_id = m.meter_id)
+                    Buffers: shared hit=240
+              ->  Index Scan Backward using meter_reading_2025_11_pkey on meter_reading_2025_11 x_11  (cost=0.42..732.63 rows=1430 width=12) (actual time=0.001..0.001 rows=1 loops=60)
+                    Index Cond: (meter_id = m.meter_id)
+                    Buffers: shared hit=240
+              ->  Index Scan Backward using meter_reading_2025_12_pkey on meter_reading_2025_12 x_12  (cost=0.42..756.66 rows=1478 width=12) (actual time=0.001..0.001 rows=1 loops=60)
+                    Index Cond: (meter_id = m.meter_id)
+                    Buffers: shared hit=240
+              ->  Index Scan Backward using meter_reading_default_pkey on meter_reading_default x_13  (cost=0.12..2.34 rows=1 width=22) (actual time=0.000..0.000 rows=0 loops=60)
+                    Index Cond: (meter_id = m.meter_id)
+                    Buffers: shared hit=120
+Planning:
+  Buffers: shared hit=1
+Planning Time: 0.140 ms
+Execution Time: 1.246 ms
