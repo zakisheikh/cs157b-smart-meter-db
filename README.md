@@ -162,7 +162,7 @@ CONTRIBUTIONS.md       contribution statement
 
 ## Team member responsibilities
 
-Solo project. Most of the code, experiments, report and slides were produced with an AI assistant (Claude).
+Solo project.
 
 See `CONTRIBUTIONS.md`.
 
