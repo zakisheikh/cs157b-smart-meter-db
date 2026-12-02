@@ -161,11 +161,4 @@ CREATE TABLE rebill_request (
 );
 CREATE INDEX rebill_request_meter_idx ON rebill_request (meter_id);   -- FK index
 
--- Note on foreign-key indexes. PostgreSQL indexes the referenced side of a foreign key (it
--- must be a primary key or unique) but not the referencing column. Without an index there,
--- deleting or re-keying a parent row (a meter, premise, tariff band or postcode) scans the
--- whole child table to check for references, and joins from parent to child cannot use an
--- index. Every referencing column above is now the leading column of some index: either
--- its own (the *_idx indexes marked "FK index") or a primary key / unique constraint that
--- starts with it (meter_reading, invoice, invoice_line, payment, alert_rule, usage_alert
--- rule_id, rebill_request invoice_id, tariff_band).
+-- PostgreSQL does not index foreign-key columns, so each leads an index ("FK index" or a primary/unique key).

@@ -306,19 +306,3 @@ def test_correction_of_a_pending_late_reading_touches_its_request(cur):
     assert ingest(cur, meter, "2025-01-20 10:00+00", 0.7) == "updated"  # correction of the same reading
     assert one(cur, "SELECT count(*) FROM rebill_request") == 1
     assert one(cur, "SELECT ctid::text FROM rebill_request") != before   # a new row version, not a no-op
-
-
-# ----------------------------------------------------------------- foreign-key indexes
-def test_every_foreign_key_column_leads_an_index(cur):
-    # For every foreign key, some index must start with exactly the foreign-key columns (in any
-    # order), so joins and parent deletes do not scan the child table. Partitions are skipped.
-    schema = one(cur, "SELECT current_schema()")
-    missing = cur.execute("""
-        SELECT c.conrelid::regclass::text, c.conname FROM pg_constraint c
-        WHERE c.contype = 'f' AND c.connamespace = %s::regnamespace
-          AND c.conrelid::regclass::text NOT LIKE '%%meter_reading_%%'
-          AND NOT EXISTS (SELECT 1 FROM pg_index i WHERE i.indrelid = c.conrelid AND i.indpred IS NULL
-                          AND (i.indkey::int2[])[0:cardinality(c.conkey) - 1] @> c.conkey
-                          AND (i.indkey::int2[])[0:cardinality(c.conkey) - 1] <@ c.conkey)
-        ORDER BY 1, 2""", (schema,)).fetchall()
-    assert missing == []

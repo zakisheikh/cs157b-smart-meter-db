@@ -16,8 +16,6 @@ services:
       - ./sql:/sql:ro
     shm_size: 1g                    # shared memory for PostgreSQL's parallel workers (Docker's default is 64 MB)
     command:
-      # Every non-default setting is explained below. All experiments ran with exactly these
-      # values, and the same values applied to every index variant: none was tuned per variant.
       - postgres
       - -c
       - shared_buffers=1GB            # PostgreSQL's own page cache; holds the ~100 MB readings table, so timings are warm-cache
@@ -33,7 +31,7 @@ services:
       - -c
       - max_wal_size=512MB            # fewer checkpoints during the bulk loads
       - -c
-      - min_wal_size=80MB             # (this is the default; listed next to max_wal_size for clarity)
+      - min_wal_size=80MB
       - -c
       - jit=off                       # no just-in-time compilation: steadier timings for short queries
       - -c

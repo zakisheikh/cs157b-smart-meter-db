@@ -3,8 +3,8 @@
 This file lists the functional dependencies (FDs) of every table and checks each table
 against 3NF and BCNF. Result: every table is in BCNF except `invoice`, which
 is in 3NF but not BCNF, on purpose (see "The one BCNF exception" below). The ER diagram is `er_diagram.png`
-(source `er_diagram.dot`, Chen-style notation in two panels) and the relational schema is `schema_diagram.png`
-(source `schema_diagram.dot`). The DDL is in `sql/01_schema.sql`.
+(Chen-style notation in two panels) and the relational schema is `schema_diagram.png`.
+The DDL is in `sql/01_schema.sql`.
 
 ## Starting point and the two decompositions
 
@@ -164,5 +164,5 @@ constraint. They are listed here as assumptions, not as guarantees of the schema
   ingestion are idempotent. Alerts use `ON CONFLICT DO NOTHING`; a repeated rebill request
   uses `ON CONFLICT DO UPDATE SET requested_at = now()`, so it refreshes the pending request
   instead of adding a second one.
-* Every foreign-key column leads an index (`sql/01_schema.sql`; a test checks this), so
+* Every foreign-key column leads an index (`sql/01_schema.sql`), so
   checks on deletes of parent rows and parent-to-child joins do not scan the child table.
