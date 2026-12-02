@@ -1,29 +1,29 @@
-$ .venv/bin/python -m src.demo_index
+$ .venv/bin/python -m src.demo_index | cut -c1-110
 lab.demo_flat: 1,044,506 readings, no indexes
-SELECT read_at, kwh FROM lab.demo_flat WHERE meter_id = 1 AND read_at >= '2025-03-01 00:00:00+00' AND read_at < '2025-04-01 00:00:00+00' ORDER BY read_at
+SELECT read_at, kwh FROM lab.demo_flat WHERE meter_id = 1 AND read_at >= '2025-03-01 00:00:00+00' AND read_at 
 
 --- BEFORE: no index
-  Gather Merge  (cost=16389.61..16537.09 rows=1264 width=12) (actual time=10.043..11.175 rows=1480 loops=1)
-    Buffers: shared hit=7858
-    ->  Sort  (cost=15389.59..15391.17 rows=632 width=12) (actual time=9.165..9.178 rows=493 loops=3)
+  Gather Merge  (cost=16388.54..16531.35 rows=1224 width=12) (actual time=10.509..11.609 rows=1480 loops=1)
+    Buffers: shared hit=7860
+    ->  Sort  (cost=15388.52..15390.05 rows=612 width=12) (actual time=9.549..9.561 rows=493 loops=3)
           Sort Key: read_at
-          Buffers: shared hit=7858
-          ->  Parallel Seq Scan on demo_flat  (cost=0.00..15360.19 rows=632 width=12) (actual time=1.401..9.071 rows=493 loops=3)
-                Filter: ((read_at >= '2025-03-01 00:00:00+00'::timestamp with time zone) AND (read_at < '2025-04-01 00:00:00+00'::timestamp with time zone) AND (meter_id = 1))
+          Buffers: shared hit=7860
+          ->  Parallel Seq Scan on demo_flat  (cost=0.00..15360.19 rows=612 width=12) (actual time=1.470..9.44
+                Filter: ((read_at >= '2025-03-01 00:00:00+00'::timestamp with time zone) AND (read_at < '2025-
                 Rows Removed by Filter: 347675
                 Buffers: shared hit=7744
   Planning:
     Buffers: shared hit=12
-  Planning Time: 0.064 ms
-  Execution Time: 11.217 ms
+  Planning Time: 0.082 ms
+  Execution Time: 11.659 ms
 
 --- AFTER: CREATE INDEX demo_ix ON lab.demo_flat (meter_id, read_at)  [31 MB]
-  Index Scan using demo_ix on demo_flat  (cost=0.42..1562.29 rows=1518 width=12) (actual time=0.016..0.493 rows=1480 loops=1)
-    Index Cond: ((meter_id = 1) AND (read_at >= '2025-03-01 00:00:00+00'::timestamp with time zone) AND (read_at < '2025-04-01 00:00:00+00'::timestamp with time zone))
+  Index Scan using demo_ix on demo_flat  (cost=0.42..1517.23 rows=1470 width=12) (actual time=0.034..0.537 row
+    Index Cond: ((meter_id = 1) AND (read_at >= '2025-03-01 00:00:00+00'::timestamp with time zone) AND (read_
     Buffers: shared hit=657 read=9
   Planning:
-    Buffers: shared hit=4 read=1
-  Planning Time: 0.063 ms
-  Execution Time: 0.526 ms
+    Buffers: shared hit=5 read=1
+  Planning Time: 0.073 ms
+  Execution Time: 0.575 ms
 
-median of 5 runs: 10.705 ms -> 0.161 ms  (66x faster)
+median of 5 runs: 13.808 ms -> 0.172 ms  (80x faster)

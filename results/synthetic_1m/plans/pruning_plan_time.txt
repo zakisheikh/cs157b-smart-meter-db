@@ -1,9 +1,0 @@
-SELECT count(*), sum(kwh) FROM meter_reading WHERE read_at >= '2025-03-01 00:00:00+00' AND read_at < '2025-04-01 00:00:00+00'
-
-Aggregate  (cost=2431.91..2431.92 rows=1 width=40) (actual time=8.851..8.851 rows=1 loops=1)
-  Buffers: shared hit=657
-  ->  Seq Scan on meter_reading_2025_03 meter_reading  (cost=0.00..1988.25 rows=88732 width=4) (actual time=0.002..4.114 rows=88750 loops=1)
-        Filter: ((read_at >= '2025-03-01 00:00:00+00'::timestamp with time zone) AND (read_at < '2025-04-01 00:00:00+00'::timestamp with time zone))
-        Buffers: shared hit=657
-Planning Time: 0.049 ms
-Execution Time: 8.855 ms

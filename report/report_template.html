@@ -9,22 +9,25 @@
   h1 { font-size: 17pt; margin: 0 0 4pt 0; line-height: 1.2; }
   h2 { font-size: 12.5pt; margin: 14pt 0 4pt 0; border-bottom: 0.6pt solid #888; padding-bottom: 1pt; }
   h3 { font-size: 11pt; margin: 10pt 0 3pt 0; }
+  h2, h3 { page-break-after: avoid; break-after: avoid; }
   p { margin: 0 0 6pt 0; text-align: justify; }
   ul, ol { margin: 0 0 6pt 0; padding-left: 18pt; }
   li { margin-bottom: 2pt; }
   code { font-family: Menlo, Consolas, monospace; font-size: 8.8pt; }
-  table { border-collapse: collapse; width: 100%; margin: 4pt 0 8pt 0; font-size: 9.2pt; }
+  pre { font-family: Menlo, Consolas, monospace; font-size: 7.3pt; line-height: 1.25; background: #f7f7f5;
+        border: 0.5pt solid #bbb; padding: 4pt 6pt; margin: 3pt 0 3pt 0; white-space: pre; overflow: hidden;
+        page-break-inside: avoid; }
+  table { border-collapse: collapse; width: 100%; margin: 4pt 0 8pt 0; font-size: 9.2pt; page-break-inside: avoid; }
   tr { page-break-inside: avoid; }
   th, td { border-bottom: 0.5pt solid #bbb; padding: 2pt 4pt; text-align: left; vertical-align: top; }
   th { border-bottom: 1pt solid #333; }
   td.r, th.r { text-align: right; white-space: nowrap; }
   .caption { font-size: 9pt; color: #333; margin: 2pt 0 8pt 0; text-align: left; }
+  .keep { page-break-inside: avoid; }
   figure { margin: 6pt 0 4pt 0; text-align: center; page-break-inside: avoid; }
   figure img { max-width: 100%; }
   .meta { font-size: 10pt; color: #333; margin-bottom: 10pt; }
   .bad { color: #8a1c1c; }
-  .box { border: 0.6pt solid #999; padding: 5pt 8pt; margin: 6pt 0; background: #f7f7f5; }
-  .pb { page-break-before: always; }
 </style>
 </head>
 <body>
@@ -45,22 +48,23 @@ payments and shows a customer's usage and bill.</p>
 project. <b>Primary track: Indexing; supporting: partitioning with partition pruning (query
 optimization and execution plans) and concurrency control.</b></p>
 <ol>
-<li><b>Indexing.</b> The reading table is large and grows all the time. The two main questions
-are "one meter over a period" (a customer's page, an invoice) and "all meters over a period"
-(a network load report, the billing input). Which index serves which question, and what does
-each index cost in space and in insert speed?</li>
-<li><b>Partitioning.</b> Readings are almost always asked for by time, and old months are
-eventually removed. Splitting the table into one partition per month should let PostgreSQL
-skip the months a query does not need (partition pruning) and make removing a month cheap.
-Does it, and what has to be true of the query for pruning to happen?</li>
-<li><b>Concurrency control.</b> Readings can arrive late, after their month was billed, and
-they can arrive while billing is running. Payments for one invoice can arrive at the same
-time. Which of these interleavings break a business rule under READ COMMITTED, REPEATABLE
-READ and SERIALIZABLE, and how does the application prevent it?</li>
+<li><b>Indexing.</b> The reading table is large and grows all the time. The typical questions
+are "one meter over a period" (a customer's usage page, an invoice) and "all meters at one time"
+(a network load report, a snapshot of one half hour). Which index (B+tree or hash) serves which
+question, how does that change as the table grows, and what does each index cost in space and in
+insert speed?</li>
+<li><b>Partitioning and query plans.</b> Readings are almost always asked for by time, and old
+months are eventually removed. Splitting the table into one partition per month should let
+PostgreSQL skip the months a query does not need (partition pruning) and make removing a month
+cheap. Does it, and how must a query be written for pruning to happen?</li>
+<li><b>Concurrency control.</b> Readings can arrive late, while their month is being billed;
+corrections can touch the same readings at the same time; two payments for one invoice can
+arrive together. Which of these interleavings break a business rule under READ COMMITTED,
+REPEATABLE READ and SERIALIZABLE, and how does the application prevent it?</li>
 </ol>
-<p>The business rule that ties these together: <i>every reading is either on its invoice or
-has an open re-bill request</i>. A reading that is on neither is lost revenue that nobody
-will notice.</p>
+<p>The business rule behind the concurrency question: <i>every reading is either on its
+invoice or has an open re-bill request</i>. A reading that is on neither is lost revenue that
+nobody will notice.</p>
 
 <h2>2. Database design</h2>
 <p>Figure 1 shows the ER model and Figure 2 the relational schema. The main entities are
@@ -69,8 +73,6 @@ meter reading, billing run, invoice (with one line per tariff band), payment, al
 usage alert, and re-bill request. Meter reading, tariff slot, tariff band and invoice line
 are weak entities: their key is the owner's key plus a partial key, for example
 <code>(meter_id, read_at)</code> for a reading.</p>
-
-
 <p><b>Keys and constraints.</b> Every table has a primary key; natural keys are declared
 <code>UNIQUE</code> (customer email, meter serial number, tariff code). The constraints carry
 business rules: a reading must be on a half-hour boundary
@@ -91,248 +93,293 @@ period_end</code>) so that the "one invoice per premise per period" rule can be 
 on one table. Decomposing to BCNF would lose that dependency. The rate on an invoice line
 and the standing charge on an invoice look redundant but are not: they record the price in
 force when the invoice was issued, and tariffs can change later.</p>
-
-<figure><img src="../docs/er_diagram.png" style="width:39%; vertical-align:middle">&nbsp;<img src="../docs/schema_diagram.png" style="width:59%; vertical-align:middle">
-<div class="caption">Figure 1 (left). ER diagram (rounded box: entity; double box: weak entity; diamond: relationship; thick line:
-total participation). Figure 2 (right). Relational schema with primary keys (PK) and foreign keys (FK; arrows point to the
-referenced table); <code>meter_reading</code> is partitioned by month. Full-size files: <code>docs/er_diagram.png</code>,
-<code>docs/schema_diagram.png</code>.</div></figure>
+<figure><img src="../docs/er_diagram.png" style="width:60%">
+<div class="caption">Figure 1. ER diagram (rounded box: entity; double box: weak entity; diamond: relationship; double
+diamond: identifying relationship; thick line: total participation). Full-size file: <code>docs/er_diagram.png</code>.</div></figure>
+<figure><img src="../docs/schema_diagram.png" style="width:92%">
+<div class="caption">Figure 2. Relational schema with primary keys (PK) and foreign keys (FK; arrows point to the
+referenced table); <code>meter_reading</code> is partitioned by month. Full-size file: <code>docs/schema_diagram.png</code>.</div></figure>
 
 <h2>3. Implementation and system architecture</h2>
-<figure><img src="../docs/architecture.png" style="width:62%">
-<div class="caption">Figure 3. Architecture. The database runs in Docker; the Python programs talk to it with psycopg 3.</div></figure>
+<figure><img src="../docs/architecture.png" style="width:100%">
+<div class="caption">Figure 3. Architecture. PostgreSQL runs in Docker; the Python programs talk to it with psycopg 3.</div></figure>
 <p>PostgreSQL [[pg_version]] runs in a Docker container (<code>docker-compose.yml</code>;
-shared_buffers [[shared_buffers]], work_mem [[work_mem]]). The SQL is in four files, applied in
-order: tables and constraints, functions, views, reference data. The database contains:</p>
+shared_buffers 1 GB, work_mem 32 MB). The SQL is in four files, applied in order: tables and
+constraints, functions, views, reference data. The database contains:</p>
 <ul>
 <li><b>Tables:</b> 15 tables. <code>meter_reading</code> is range-partitioned on
 <code>read_at</code> with one partition per month of 2025 (created by the function
-<code>create_month_partitions</code>) and a default partition for anything outside them.</li>
+<code>create_month_partitions</code>) and a default partition for anything outside them: 13
+partitions, each with its own primary-key B+tree on <code>(meter_id, read_at)</code>.</li>
 <li><b>Functions and a procedure</b> (PL/pgSQL): <code>ingest_reading</code> inserts or
 corrects one reading, creates a re-bill request if its month was already invoiced, and raises
 a usage alert above a customer's threshold; <code>generate_invoice</code> builds or rebuilds
 one premise's invoice, splitting energy into tariff bands by the half-hour slot of each
-reading; <code>run_billing</code> bills every premise for a period and takes an advisory lock
-so two runs for the same period cannot race; <code>record_payment</code> locks the invoice row,
-refuses a payment larger than the balance, and marks the invoice paid when it is settled.</li>
-<li><b>Views:</b> <code>v_customer_meter</code>, <code>v_invoice_total</code>,
-<code>v_daily_usage</code>, <code>v_pending_rebill</code>, and the materialized view
-<code>mv_daily_usage</code> (one row per meter per day).</li>
+reading (<code>slot_of</code>); <code>run_billing</code> bills every premise for a period and
+takes an advisory lock so two runs for the same period cannot race; the procedure
+<code>record_payment</code> locks the invoice row, refuses a payment larger than the balance,
+and marks the invoice paid when it is settled.</li>
+<li><b>Views:</b> <code>v_customer_meter</code> (who owns which meter, on which tariff),
+<code>v_invoice_total</code> (invoice totals and balance computed from lines and payments) and
+<code>v_pending_rebill</code> (open re-bill requests and what must happen to each).</li>
 <li><b>Sample data:</b> <code>src/generator.py</code> creates a seeded synthetic population and a
-year of readings for it. For each day it produces a 48 &times; (number of meters) array, one
-value per half-hour slot, with morning and evening peaks, weekend and seasonal shape, air
+year of readings for it, with morning and evening peaks, weekend and seasonal shape, air
 conditioning, EV charging at night and solar panels at midday. About 0.6% of readings are
-missing, 0.5% are marked estimated, and about 2% arrive late. The 60-meter data set used here
-has [[readings]] readings in [[table_mb]] MB (table plus primary keys), generated and loaded
-with COPY in [[load_s]] s ([[load_rate]] rows/s; the time includes generating the values). That
-is well above the 10,000 records the guidelines recommend. <code>data/sample/</code> holds
-small extracts.</li>
+missing, 0.5% are marked estimated, and about 2% arrive late. The 60-meter data set has
+[[readings]] readings, [[table_mb]] MB with the primary keys, generated and loaded with
+<code>COPY</code> in [[load_s]] s ([[load_rate]] rows/s). <code>data/sample/</code> holds small extracts.</li>
 </ul>
-<p>Figure 4 shows the application at work on the demo database: June is billed, the
-[[late_n]] late June readings are ingested (each creates a re-bill request), and the second
+<p>Figure 4 shows the application on the demo database: June is billed, the [[late_n]] late
+June readings are ingested (each creates a re-bill request: +[[rebill_n]]), and the second
 billing run picks them up ([[bill1_kwh]] kWh / $[[bill1_usd]] before, [[bill2_kwh]] kWh /
-$[[bill2_usd]] after). Each billing run produced [[bill_n]] invoices in [[bill1_s]] s and
-[[bill2_s]] s (one run each, as printed in Figure 4). <code>meterctl ingest</code> and <code>meterctl bill</code> run at
-SERIALIZABLE and make up to 10 attempts on a serialization failure or deadlock; Section 5.4
-shows why.</p>
-<figure><img src="../results/terminal/meterctl_usage.png" style="width:50%">
+$[[bill2_usd]] after, [[bill_n]] invoices each time). <code>meterctl ingest</code> runs each
+reading as its own SERIALIZABLE transaction and <code>meterctl bill</code> runs the whole month
+as one; on a serialization failure or deadlock each is rolled back and run again, up to 10 attempts in
+all (Section 5.5 shows why).</p>
+<figure><img src="../results/terminal/meterctl_usage.png" style="width:52%">
 <div class="caption">Figure 4. The application: billing, late readings, re-billing, and one customer's usage and invoice
 (captured output, <code>results/terminal/meterctl_usage.txt</code>; the usage listing is cut to its last days).</div></figure>
 
 <h2>4. Advanced database techniques used</h2>
-<h3>4.1 Indexing</h3>
-<p>A <b>B+tree</b> keeps keys sorted in a balanced tree, so an equality or range condition on
-the leading columns finds its rows by walking from the root to a leaf and then reading leaves
-in order. A composite B+tree on <code>(meter_id, read_at)</code> puts one meter's readings
-next to each other in time order, which is exactly the shape of "one meter, one month". A
-<b>covering</b> B+tree adds <code>INCLUDE (kwh)</code>: the leaf entries then hold every
-column the query needs, so PostgreSQL can answer from the index alone (an index-only scan)
-without visiting the table. A <b>BRIN</b> (block range index) stores only the minimum and
-maximum <code>read_at</code> of each range of 128 table pages. It is tiny, and it works when
-the table's physical order follows the column, as it does here because readings are written
-in time order (check with <code>SELECT correlation FROM pg_stats WHERE attname = 'read_at'</code>; it is 1 on the demo database). The
-trade-off: every index makes inserts slower and takes space.</p>
-<h3>4.2 Partitioning and query optimization</h3>
+<h3>4.1 Indexing (primary track)</h3>
+<p>A <b>B+tree</b> keeps keys sorted in a balanced tree whose leaves are linked in key order.
+An equality or range condition on the leading column(s) is answered by walking from the root
+to the first matching leaf and then reading leaves in order, so the cost depends on the number
+of matching rows, not on the table size. Column order matters: a composite B+tree on
+<code>(meter_id, read_at)</code> stores one meter's readings next to each other in time order,
+which is exactly "one meter, one month", but it cannot go straight to "every meter at one time"
+because <code>read_at</code> is not its leading column. A B+tree on <code>read_at</code> is the
+opposite. A <b>covering</b> B+tree adds <code>INCLUDE (kwh)</code>: the leaf entries then hold
+every column the query needs, so PostgreSQL can answer from the index alone (an index-only
+scan). A <b>hash</b> index stores a hash of the key in buckets: it finds the rows with one exact
+value in about one bucket read, but because hashing destroys the order it cannot answer a
+range (<code>&gt;=</code>, <code>&lt;</code>) or an <code>ORDER BY</code>. Every index has to be
+updated on every insert and takes space; Section 5.3 measures that price.</p>
+<h3>4.2 Partitioning, partition pruning and query plans</h3>
 <p>With declarative range partitioning, <code>meter_reading</code> is one logical table made of
-twelve monthly tables plus a default one (13 partitions), each with its own primary key index. When a query's WHERE clause
-restricts <code>read_at</code> to a range, the planner removes the partitions that cannot
-match (<b>partition pruning</b>), at planning time for literal values or at run time for
-parameters. Removing a month becomes <code>DETACH PARTITION</code> plus <code>DROP TABLE</code>,
-which deletes a file instead of deleting rows one by one. Pruning only works when the
-condition is written on the partition key itself; a function around the key hides it from
-the planner (QO1 in Section 5.3).</p>
+monthly tables. When a query's WHERE clause restricts <code>read_at</code> to a range, the
+planner removes the partitions that cannot match (<b>partition pruning</b>) and the
+<code>EXPLAIN</code> plan lists only the partitions that remain. Pruning only works when the
+condition is written on the partition key itself; a function around the key, such as
+<code>date_trunc('month', read_at)</code>, hides it from the planner. Removing a month becomes
+<code>DETACH PARTITION</code> plus <code>DROP TABLE</code>, which removes a file instead of
+deleting rows one by one. <code>EXPLAIN (ANALYZE, BUFFERS)</code> is used throughout: it runs
+the query and reports, for each plan node, the rows produced and the 8 KB pages (buffers) read.</p>
 <h3>4.3 Concurrency control</h3>
 <p>PostgreSQL uses multiversion concurrency control: readers see a snapshot and do not block
 writers. Under READ COMMITTED each statement takes a new snapshot; under REPEATABLE READ the
-whole transaction uses one snapshot, and updating a row that another transaction changed after that
-snapshot fails with error 40001; SERIALIZABLE adds serializable snapshot isolation, which
-also aborts transactions whose reads and writes could not have happened in any serial order.
-Row locks (<code>SELECT ... FOR UPDATE</code>), unique constraints, an advisory lock and a
-retry loop in the application complete the picture. The scenarios in
-<code>src/concurrency.py</code> use two connections stepped in a fixed order, so every run
-shows the same interleaving under each of the three levels.</p>
+whole transaction uses one snapshot, and updating a row that another transaction changed after
+that snapshot fails with error 40001 (serialization failure); SERIALIZABLE adds serializable
+snapshot isolation, which also tracks reads and aborts a transaction (40001) when the reads and
+writes form a pattern that might fit no serial order; it never lets such an anomaly through, can
+occasionally abort a transaction that would have been fine, and protects only transactions that
+all run at SERIALIZABLE. READ COMMITTED never raises a serialization failure: when two transactions
+write the same row, the second waits for the first to commit and then writes on top of it. Writers take row locks; two transactions that wait for each
+other's locks are a <b>deadlock</b>, which PostgreSQL detects and resolves by aborting one of
+them with error 40P01. Row locks (<code>SELECT ... FOR UPDATE</code>) and a retry loop in the
+application (<code>in_transaction</code> in <code>src/db.py</code>) complete the picture. The
+scenarios in <code>src/concurrency.py</code> use two connections stepped in a fixed order, so
+every run shows the same interleaving under each of the three levels.</p>
 
 <h2>5. Experiments and performance evaluation</h2>
 <p><b>Setup.</b> Apple M4 laptop, Docker VM with 10 CPUs and 8 GB, the 60-meter data set
-([[readings]] readings). For the index tests the readings are copied, in time order, into an
-unpartitioned table without indexes ([[flat_mb]] MB); each query then runs with no index and
-with one candidate index at a time, so the planner's choice is clear. Queries use meter 1,
-March 2025, and 12 March 2025. <b>Method:</b> one warm-up run, then 7 timed runs (5 for slow
-"before" queries) under <code>EXPLAIN (ANALYZE, TIMING OFF)</code>; the tables report the
-median server-side execution time. Caches are warm and planning time is excluded. One full
-<code>EXPLAIN (ANALYZE, BUFFERS)</code> plan per case is saved in
-<code>results/synthetic_1m/plans/</code>; "buffers" below are the 8 KB pages a plan touched.</p>
+([[readings]] readings, nothing held back). For the index tests the readings are copied, in
+time order, into an unpartitioned table without indexes ([[flat_mb]] MB); each query then runs
+with no index and with one index at a time, so the planner's choice is clear. Queries use meter
+1, March 2025, 12 March 2025 and 18:00 that day. <b>Method:</b> one warm-up run, then 7 timed
+runs under <code>EXPLAIN (ANALYZE, TIMING OFF)</code>; the tables report the median server-side
+execution time (planning time excluded, caches warm). One full <code>EXPLAIN (ANALYZE, BUFFERS)</code>
+plan per case is saved in <code>results/experiments_1m/plans/</code>; "buffers" are the 8 KB
+pages the whole plan touched. The server settings are in <code>docker-compose.yml</code> (for example
+<code>random_page_cost=1.1</code>, the usual value for SSD storage, which makes index scans cheaper in the planner's
+cost model); the same settings applied to every variant, and no variant was tuned separately.
+<b>Variation.</b> Only medians are reported; repeated measurements of the same case differ. Q1 at 1.04M readings
+was measured twice, in Table 1 and in the scaling run of Table 2: [[q1_no_index]] vs [[sc_mid_none]] ms with no index
+(about 3%) and [[q1_btree_meter_time]] vs [[sc_mid_btree]] ms with the B+tree (about 15%). The three repetitions of
+removing a month took [[del_ms_lo]]&ndash;[[del_ms_hi]] ms (DELETE) and [[drop_ms_lo]]&ndash;[[drop_ms_hi]] ms (DROP, about a third
+from lowest to highest), and the no-index median of the live demo's query was 11.2 ms in one run and [[demo_before]] ms in
+the saved one. The conclusions below rest on plan shapes, page counts and large ratios, not on the last digit.</p>
+<figure><img src="../results/charts/index_query_times.png" style="width:100%">
+<div class="caption">Figure 5. The medians of Table 1 (Section 5.1) on a log scale (<code>results/charts/index_query_times.png</code>).</div></figure>
 
-<h3>5.1 Indexes: query time</h3>
+<h3>5.1 Indexes: query time and plans</h3>
 <table>
-<tr><th>Access path</th><th class=r>median ms</th><th class=r>faster</th><th class=r>index MB</th><th>top plan node</th></tr>
+<tr><th>Access path</th><th class=r>median ms</th><th class=r>faster</th><th class=r>buffers</th><th>top plan node</th></tr>
 [[index_table]]
 </table>
-<div class="caption">Table 1. Index experiment on [[readings]] readings (<code>results/synthetic_1m/index_bench.csv</code>).
-"faster" = time with no index / time with this access path.</div>
-<figure><img src="../results/charts/index_query_times.png" style="width:90%">
-<div class="caption">Figure 5. The same medians on a log scale (<code>results/charts/index_query_times.png</code>).</div></figure>
+<div class="caption">Table 1. Index experiment on [[readings]] readings (<code>results/experiments_1m/index_bench.csv</code>).
+"faster" = median with no index / median with this index (below 1 means slower). * Both Q3 lookups take under
+0.01 ms, at the timer's resolution, so their ratios (over 1000x) cannot rank hash against B+tree.</div>
 <ul>
-<li><b>Q1 (one meter, one month, 1,480 rows).</b> Without an index PostgreSQL reads the whole
-table in parallel ([[buf_q1_meter_month__no_index]] buffers) and keeps 1,480 rows. The B+tree on
-<code>(meter_id, read_at)</code> goes straight to them: [[q1_none]] &rarr; [[q1_btree]] ms,
-[[q1_btree_x]]x faster. It still touches [[buf_q1_meter_month__btree_meter_time]] buffers, because
-the table is in time order, so each of the 1,480 rows sits on a different page. The covering
-index answers from the index alone with [[buf_q1_meter_month__btree_covering]] buffers
-([[q1_cov]] ms, [[q1_cov_x]]x; times this small are close to the timer's resolution). The
-partitioned table needs no extra index: pruning picks the March partition and its primary key
-does the rest ([[q1_part]] ms).</li>
-<li><b>Q2 (all meters, one day, about 2,900 rows).</b> A B+tree on <code>read_at</code> reads
-[[buf_q2_day_load__btree_time]] buffers ([[q2_btree]] ms, [[q2_btree_x]]x). BRIN is slower
-([[q2_brin]] ms, [[q2_brin_x]]x), because it can only say "these page ranges might match" and
-the pages must be re-checked ([[buf_q2_day_load__brin_time]] buffers), but it is
-[[brin_smaller]] times smaller ([[sz_brin]] MB against [[sz_btree_time]] MB). On the
-partitioned table the day query is pruned to the March partition and scans it ([[q2_part]] ms):
-pruning alone gives a [[q2_part_x]]x gain here, and an index on <code>read_at</code> would be needed for more.</li>
-<li><b>Q4 (all meters, one month, 88,750 rows = 1/12 of the table).</b> When a query needs a
-large share of the table, indexes help little: B+tree [[q4_btree]] ms ([[q4_btree_x]]x),
-BRIN [[q4_brin]] ms ([[q4_brin_x]]x), partitioned table [[q4_part]] ms, against [[q4_none]] ms
-with no index. Reading one month's pages in order is close to the best possible.</li>
+<li><b>Q1, one meter, one month ([[q1_rows]] rows).</b> Without an index PostgreSQL scans the
+whole table with two parallel workers ([[q1_no_index_buf]] buffers): [[q1_no_index]] ms. The
+B+tree on <code>(meter_id, read_at)</code> goes straight to the rows: [[q1_btree_meter_time]] ms,
+[[q1_btree_meter_time_x]]x faster. It still touches [[q1_btree_meter_time_buf]] buffers, because
+the table is in time order, so meter 1's [[q1_rows]] March readings are spread over every page of March
+(about 660 pages, two or three readings per page). The
+covering index answers from the index alone (Index Only Scan, 0 heap fetches) with
+[[q1_btree_covering_buf]] buffers: [[q1_btree_covering]] ms, [[q1_btree_covering_x]]x. The B+tree
+on <code>read_at</code> alone helps only a little ([[q1_btree_time]] ms, [[q1_btree_time_x]]x): it
+finds the month, but then reads every meter's entries for that month and throws away
+[[q1_removed]] of [[q1_scanned]] rows. The hash index cannot answer a range, so the planner
+ignores it ([[q1_hash_time]] ms, a full scan).</li>
+<li><b>Q2, all meters, one day ([[q2_rows]] rows).</b> Here the B+tree on <code>read_at</code> wins:
+[[q2_btree_time_buf]] buffers and [[q2_btree_time]] ms, [[q2_btree_time_x]]x faster than the
+[[q2_no_index]] ms scan. Both <code>(meter_id, read_at)</code> indexes and the hash index are
+ignored and the table is scanned ([[q2_btree_meter_time]], [[q2_btree_covering]] and
+[[q2_hash_time]] ms), because <code>read_at</code> is not the
+leading column of the first two and the hash index has no order.</li>
+<li><b>Q3, all meters, one half hour ([[q3_rows]] rows, an equality on <code>read_at</code>).</b>
+This is the case a hash index is made for: [[q3_hash_time]] ms with [[q3_hash_time_buf]] buffers.
+The B+tree on <code>read_at</code> is just as good in practice ([[q3_btree_time]] ms,
+[[q3_btree_time_buf]] buffers); both times are near the timer's resolution. With a
+<code>(meter_id, read_at)</code> index the planner reads the whole index looking for the
+timestamp ([[q3_btree_meter_time_buf]] buffers, [[q3_btree_meter_time]] ms), which is better
+than the [[q3_no_index]] ms scan but far from a direct lookup.</li>
 </ul>
-<p><b>Scalability.</b> The same experiment was run with 20, 60 and 200 meters (Table 2). The
-time without an index grows with the table, because the scan reads every page. The B+tree time
-grows only a little, because the query still reads only one meter's month of rows. The covering index stays at about 0.07 ms. The index itself grows in step
-with the table.</p>
-<table style="width:85%">
-<tr><th class=r>readings</th><th class=r>meters</th><th class=r>no index ms</th><th class=r>B+tree ms</th><th class=r>covering ms</th><th class=r>partitioned ms</th><th class=r>B+tree MB</th></tr>
+<p>The lesson is that an index serves a query only when the query's conditions match the
+index: the leading column for a B+tree, an exact value for a hash index. A utility with both
+kinds of question needs both a <code>(meter_id, read_at)</code> and a <code>read_at</code>
+B+tree, and each costs space and insert speed (Section 5.3). The hash index brings no gain
+over the B+tree on the same column.</p>
+<figure><img src="../results/terminal/demo_index.png" style="width:78%">
+<div class="caption">Figure 6. Live demo of Q1 before and after <code>CREATE INDEX</code> (captured output of
+<code>python -m src.demo_index</code> on the demo database, a separate run from Table 1: [[demo_before]] &rarr; [[demo_after]] ms,
+[[demo_x]]x). The plan changes from Parallel Seq Scan to Index Scan; lines are cut at 110 characters.</div></figure>
+
+<h3>5.2 Scalability of Q1</h3>
+<div class="keep"><table style="width:90%">
+<tr><th class=r>readings</th><th class=r>meters</th><th class=r>table MB</th><th class=r>no index ms</th><th class=r>B+tree ms</th><th class=r>covering ms</th><th class=r>B+tree MB</th></tr>
 [[scaling_table]]
 </table>
-<div class="caption">Table 2. Q1 (one meter, one month) median ms at three data sizes (<code>results/scaling/synthetic_0.35m/</code>,
-<code>results/synthetic_1m/</code>, <code>results/scaling/synthetic_3.5m/</code>; same method as Table 1).</div>
-<figure><img src="../results/terminal/demo_index.png" style="width:76%">
-<div class="caption">Figure 6. Live demo of Q1 before and after <code>CREATE INDEX</code> (captured output of
-<code>python -m src.demo_index</code>, a separate run: [[demo_before]] &rarr; [[demo_after]] ms, [[demo_x]]x).
-The plan changes from Parallel Seq Scan to Index Scan.</div></figure>
+<div class="caption">Table 2. Q1 (one meter, one month) median ms at three data sizes (<code>results/scaling/q1_scaling.csv</code>,
+same method as Table 1).</div></div>
+<p><code>src/scaling.py</code> rebuilds the database with 20, 60 and 200 meters (one year each)
+and times Q1 on the unindexed copy with no index, the B+tree and the covering B+tree (Table 2,
+Figure 7). From the smallest to the largest table the number of readings grows [[sc_rows_x]]
+times. The time without an index grows [[sc_none_x]] times, because the scan reads every page.
+The B+tree time grows only [[sc_btree_x]] times: it does not grow ten times because the query
+still returns one meter's month ([[q1_rows]] rows) whatever the size of the table. It still grows,
+probably because the table is in time order, so in a wider table the meter's rows are spread over
+more heap pages (at 60 meters the B+tree plan already touches [[q1_btree_meter_time_buf]] pages for [[q1_rows]] rows, Table 1); the page counts at
+the other sizes were not recorded, so this cause is likely rather than measured. As an estimate from
+the table sizes, March fills about [[sc_march_pages]] pages at 20, 60 and 200 meters, so Q1 must touch
+about [[sc_touch_pages]] table pages: about [[sc_touch_x]] times more from the smallest to the largest table, while the
+B+tree time grows [[sc_btree_x]] times. The covering
+index, which never reads the heap, stays between [[sc_cov_lo]] and [[sc_cov_hi]] ms at every size,
+which supports that explanation. The B+tree itself grows in step with the table ([[sc_mb_x]] times).
+The 60-meter row is a separate run from Table 1 ([[sc_mid_none]] and [[sc_mid_btree]] ms here against
+[[q1_no_index]] and [[q1_btree_meter_time]] ms there): the same query, normal run-to-run variation.</p>
 
-<h3>5.2 Indexes: space and insert cost</h3>
-<table style="width:75%">
-<tr><th>Index set on an empty table</th><th class=r>rows / s</th><th class=r>vs. no index</th><th class=r>index MB</th></tr>
+<figure><img src="../results/charts/q1_scaling.png" style="width:58%">
+<div class="caption">Figure 7. Table 2 as a chart (log scale).</div></figure>
+
+<h3>5.3 Indexes: space and insert cost</h3>
+<table style="width:88%">
+<tr><th>Index</th><th class=r>size on 1M rows, MB</th><th class=r>insert rows / s</th><th class=r>vs. no index</th></tr>
 [[write_table]]
 </table>
-<div class="caption">Table 3. Inserting [[write_rows]] rows, median of 3 runs (<code>results/synthetic_1m/write_cost.csv</code>).</div>
-<figure><img src="../results/charts/index_size_and_write_cost.png" style="width:80%">
-<div class="caption">Figure 7. Index size on the full table (from Table 1) and insert speed (from Table 3).</div></figure>
-<p>Every index slows inserts. The primary key B+tree cuts the insert rate to [[w_pk_pct]]% of
-the rate with no index; BRIN keeps [[w_brin_pct]]%. On the full table the B+tree on
-<code>(meter_id, read_at)</code> takes [[sz_btree_mt]] MB, the covering version [[sz_cov]] MB
-(the <code>kwh</code> values are copied into it), the B+tree on <code>read_at</code> alone
-[[sz_btree_time]] MB, and BRIN [[sz_brin]] MB. For a table that receives a constant stream of
-readings, this is the price paid for faster reads, so the project keeps one B+tree per
-partition (the primary key, which is also needed for correctness) and adds no others.</p>
+<div class="caption">Table 3. Index size on the full copy (<code>index_bench.csv</code>) and insert speed of 200,000 rows into an
+empty table that has the index, median of 3 runs (<code>write_cost.csv</code>).</div>
+<figure><img src="../results/charts/index_size_and_write_cost.png" style="width:82%">
+<div class="caption">Figure 8. Table 3 as charts.</div></figure>
+<p>Every index slows inserts: the B+tree on <code>(meter_id, read_at)</code> cuts the insert rate
+to [[w_btree_meter_time_pct]]% of the rate with no index, the one on <code>read_at</code> to
+[[w_btree_time_pct]]%, the covering index to [[w_btree_covering_pct]]% and the hash index to
+[[w_hash_time_pct]]%. The covering index is [[cov_pct]]% larger than the plain composite index
+because every <code>kwh</code> value is copied into it. The B+tree on <code>read_at</code> is
+small ([[mb_btree_time]] MB) because each timestamp appears once per meter and PostgreSQL's
+B+tree stores a repeated key once with a list of row pointers (deduplication); the hash index
+on the same column keeps one entry per row and is [[hash_larger]] times larger
+([[mb_hash_time]] MB). For a table that receives a constant stream of readings this is the
+price of faster reads, so the application keeps only the primary key of each partition, which
+is needed for correctness anyway. Once pruning has picked the month, that key serves "one
+meter, one month" on its own (QO1 after, [[qo1_after_ms]] ms in Section 5.4).</p>
 
-<h3>5.3 Partitioning and query optimization: pruning, maintenance, and query rewrites</h3>
-<p><b>Pruning in the plans.</b> A one-month query with literal dates
-(<code>plans/pruning_plan_time.txt</code>) scans only <code>meter_reading_2025_03</code>
-([[buf_pruning_plan_time]] buffers). The same query as a prepared statement with parameters
-(<code>plans/pruning_run_time.txt</code>) is pruned when it runs: the plan reports
-"Subplans Removed: [[run_time_removed]]" and also touches [[buf_pruning_run_time]] buffers.
-Without a date filter (<code>plans/pruning_none_full_scan.txt</code>) every partition is
-scanned: [[full_scan_parts]] partitions including the empty default one, [[buf_pruning_none_full_scan]] buffers.</p>
-<p><b>Removing a month.</b> Deleting one month ([[del_rows]] rows) from a plain table took
-[[del_ms]] ms and wrote [[del_wal]] MB of write-ahead log. Detaching and dropping that month's
-partition took [[drop_ms]] ms and wrote [[drop_wal]] MB: [[maint_x]]x faster and [[wal_x]]x
-less log (medians of 3 runs, <code>partition_maintenance.csv</code>, Figure 8 below). The DELETE
-also leaves dead rows behind for VACUUM; the DROP leaves nothing.</p>
-
+<h3>5.4 Partitioning: pruning, query plans and removing a month</h3>
 <table>
-<tr><th>Before &rarr; after</th><th class=r>before ms</th><th class=r>after ms</th><th class=r>faster</th><th class=r>same rows</th></tr>
-[[qo_table]]
+<tr><th>Query on the partitioned <code>meter_reading</code></th><th class=r>partitions read</th><th class=r>buffers</th><th class=r>median ms</th></tr>
+[[partition_table]]
 </table>
-<div class="caption">Table 4. Query rewrites, median ms (<code>results/synthetic_1m/query_opt.csv</code>; plans in <code>plans/qo*.txt</code>).</div>
+<div class="caption">Table 4. Partition pruning (<code>results/experiments_1m/partition_queries.csv</code>; plans in
+<code>plans/prune_*.txt</code> and <code>plans/qo1_*.txt</code>). The table has 13 partitions (12 months and the default one).</div>
+<p><b>Pruning.</b> The one-month query reads only <code>meter_reading_2025_03</code>
+([[prune_one_month_buf]] buffers); without a date filter all [[prune_none_parts]] partitions are
+scanned ([[prune_none_buf]] buffers, [[prune_x]] times more).</p>
 <p><b>QO1, the pruning trap.</b> <code>date_trunc('month', read_at) = '2025-03-01'</code> and
-<code>read_at &gt;= '2025-03-01' AND read_at &lt; '2025-04-01'</code> mean the same thing, but
-the planner cannot prune on a function of the key: the "before" plan visits
-[[qo1_before_parts]] partitions and [[buf_qo1_before]] buffers; the range version visits one
-partition and [[buf_qo1_after]] buffers ([[qo1_before]] &rarr; [[qo1_after]] ms,
-[[qo1_x]]x). The application's usage query is written the second way.
-<b>QO2</b> finds each meter's latest reading. "GROUP BY meter_id, max(read_at), then join back"
-reads the whole table; <code>CROSS JOIN LATERAL (... ORDER BY read_at DESC LIMIT 1)</code> does,
-for each meter, one short backward primary-key scan in each monthly partition and merges them
-(Merge Append), reading one row from each ([[buf_qo2_before]] &rarr; [[buf_qo2_after]] buffers, [[qo2_x]]x). <b>QO3</b> answers a monthly
-report by region from the materialized daily rollup instead of the raw readings
-([[buf_qo3_before]] &rarr; [[buf_qo3_after]] buffers, [[qo3_x]]x). The cost of QO3 is
-freshness: refreshing the rollup takes [[refresh_ms]] ms ([[refresh_conc_ms]] ms with
-<code>CONCURRENTLY</code>, which lets readers keep reading during the refresh), and between
-refreshes it is out of date.</p>
-<figure><img src="../results/charts/partition_maintenance.png" style="width:44%; vertical-align:bottom">&nbsp;<img src="../results/charts/query_rewrites.png" style="width:54%; vertical-align:bottom">
-<div class="caption">Figure 8 (left). Removing one month: DELETE vs DETACH + DROP partition. Figure 9 (right). Table 4 as a chart (log scale).</div></figure>
+<code>read_at &gt;= '2025-03-01' AND read_at &lt; '2025-04-01'</code> select the same rows (both
+versions returned [[qo1_same]] answer), but the plans differ. In the "before" plan the planner
+cannot prune on a function of the key: it visits all [[qo1_before_parts]] partitions, uses only
+the <code>meter_id</code> part of each primary key, and filters every row of meter 1 by
+<code>date_trunc</code> ([[qo1_before_buf]] buffers, [[qo1_before_ms]] ms). The range version is
+pruned to one partition and uses both key columns ([[qo1_after_buf]] buffers, [[qo1_after_ms]] ms,
+[[qo1_x]]x faster). The application's usage query is written the second way. The plans also show
+the planner's row estimates: with <code>date_trunc</code> it expected [[qo1_est_before]] rows (the <code>Append</code>
+line) and got [[qo1_actual]], because PostgreSQL keeps no statistics on the expression
+<code>date_trunc('month', read_at)</code> and falls back to a default selectivity; the range version was
+estimated at [[qo1_est_after]] rows. Extended statistics on the expression would improve the estimate (an
+expression index is not allowed, because <code>date_trunc</code> on a <code>timestamptz</code> depends on the session time
+zone and is not IMMUTABLE), but nothing restores pruning; rewriting the condition as a plain range, as measured
+here, fixes both.</p>
+<pre>-- QO1 before (plans/qo1_before.txt, cost estimates removed, long lines cut at "...")
+[[plan_qo1_before]]</pre>
+<pre>-- QO1 after (plans/qo1_after.txt, cost estimates removed, long lines cut at "...")
+[[plan_qo1_after]]</pre>
+<p><b>Removing a month.</b> Deleting one month ([[del_rows]] rows) from a plain table with a
+primary key took [[del_ms]] ms and wrote [[del_wal]] MB of write-ahead log. Detaching and dropping
+that month's partition took [[drop_ms]] ms and wrote [[drop_wal]] MB: [[maint_x]]x faster and
+[[wal_x]]x less log (medians of 3 runs, <code>partition_maintenance.csv</code>, Figure 9). The
+DELETE also leaves dead rows for VACUUM to clean; the DROP leaves nothing.</p>
+<figure><img src="../results/charts/partition_maintenance.png" style="width:55%">
+<div class="caption">Figure 9. Removing one month: DELETE vs DETACH + DROP partition.</div></figure>
 
-<h3>5.4 Concurrency control</h3>
-<p>The scenarios ran on the demo database ([[conc_readings]] readings, January to November
-billed) and use December of the first meter and its premise. Results are in <code>results/concurrency/</code>
-and, for S2B before the fix, <code>results/concurrency_before_rebill_fix/</code>.
-Error 40001 is a serialization failure, 40P01 a deadlock; "retried" means the scenario then
-did what the application does and ran the failed transaction again.</p>
-<p><b>S2, a late reading during billing.</b> Billing computes the first premise's December invoice
-and has not committed. A late reading for that premise is ingested: it sees no invoice (the
-invoice is not committed), so it creates no re-bill request. Then both commit. Under READ
-COMMITTED and REPEATABLE READ both succeed and the reading is lost: it is not on the invoice
-([[s2_rc_inv]] kWh) although it is in the readings ([[s2_rc_db]] kWh), and there is no re-bill
-request. This is write skew: each transaction's decision depends on data the other one is
-writing. Only SERIALIZABLE detects the dangerous pattern; it aborts billing with 40001, and
-the retried billing includes the reading. That is why <code>meterctl</code> runs ingest and
-billing at SERIALIZABLE with retries.</p>
-<p><b>S2B and the rebill fix.</b> A late reading already has a pending re-bill request, a
-billing transaction starts, and then the reading is corrected. Originally the re-bill insert
-in <code>ingest_reading</code> ended in <code>ON CONFLICT DO NOTHING</code>: the correction
-changed nothing in the request, so under REPEATABLE READ the billing transaction rebuilt the
-invoice from its older snapshot and deleted the request, and the correction was lost
-([[s2b_before_rr_inv]] kWh invoiced, [[s2b_before_rr_db]] kWh in the readings). The fix is one
-clause: <code>ON CONFLICT ... DO UPDATE SET requested_at = now()</code>. The correction now
-writes a new version of the request row, so the billing transaction's DELETE of that row
-fails with 40001 and the retry sees the corrected value.</p>
-<table>
-<tr><th>Scenario</th><th>Isolation level</th><th>What happened</th><th class=r>invoice kWh</th><th class=r>readings kWh</th><th>Result</th></tr>
+<h3>5.5 Concurrency control</h3>
+<p>The scenarios ran on the demo database ([[conc_readings]] readings) and use December of the
+first meter and its premise (<code>results/concurrency/</code>). "Retried" means the scenario did
+what the application does and ran the failed transaction again.</p>
+<p><b>S2, a late reading during billing.</b> Billing computes the first premise's December
+invoice and has not committed. A late reading of 3 kWh for that premise is ingested: it sees no
+invoice (the invoice is not committed yet), so it creates no re-bill request. Then the ingest
+commits, then billing. Under READ COMMITTED and REPEATABLE READ both succeed and the reading is
+lost: the invoice has [[s2_inv]] kWh, the readings add up to [[s2_db]] kWh, and there is no
+re-bill request. This is write skew: each transaction decided based on data the other one was
+writing. Only SERIALIZABLE detects the dangerous pattern: it aborts billing with 40001, and the
+retried billing includes the reading. That is why <code>meterctl</code> runs ingest and billing
+at SERIALIZABLE with retries.</p>
+<div class="keep"><table>
+<tr><th>Isolation level</th><th>What happened</th><th class=r>invoice kWh</th><th class=r>readings kWh</th><th class=r>re-bill requests</th><th>Result</th></tr>
 [[s2_table]]
 </table>
-<div class="caption">Table 5. S2 and S2B, December of the first premise (<code>results/concurrency/</code>). The "S2B before
-the fix" rows are an earlier saved run made with the older <code>ingest_reading</code>
-(<code>results/concurrency_before_rebill_fix/</code>; that line is no longer in <code>sql/</code>). Both runs end with the
-same readings total, so the 1 kWh gap under REPEATABLE READ before the fix is the lost correction.</div>
-<p><b>S4, deadlock.</b> Two correction batches update the same two readings in opposite order.
-Each holds the lock the other needs; after <code>deadlock_timeout</code> (200 ms) PostgreSQL's
-deadlock detector aborts one of them with 40P01 at every level (which one depends on timing).
-When both batches touch the readings in sorted order there is no deadlock: under READ COMMITTED
-the second waits and then commits; under REPEATABLE READ and SERIALIZABLE it gets 40001,
-because the row it waited for was changed after its snapshot, and must be retried.</p>
+<div class="caption">Table 5. S2 (<code>results/concurrency/scenarios.json</code>).</div></div>
+<pre style="font-size:6.6pt">[[s2_demo_lines]]</pre>
+<div class="caption">Figure 10. S2 as printed in the live demo (<code>./demo.sh 3</code> runs <code>python -m src.concurrency --only S2</code>
+and shortens each line; the full lines are in <code>results/terminal/concurrency_s2.txt</code>).</div>
+<p><b>S4, deadlock.</b> Two correction batches update the same two December readings with
+<code>ingest_reading</code>: T1 corrects reading A then B, T2 corrects B then A. Each holds the
+row lock the other needs; after <code>deadlock_timeout</code> (200 ms) PostgreSQL's deadlock
+detector aborts one of them with 40P01 at every isolation level (which one depends on timing),
+and the other commits. When both batches touch the readings in the same, sorted order there is
+no deadlock: the second batch simply waits for the first. Under READ COMMITTED it then commits;
+under REPEATABLE READ and SERIALIZABLE it gets 40001, because the row it waited for was changed
+after its snapshot, and must be retried. Sorting the rows of a batch removes deadlocks but not
+the need to retry at the stricter levels.</p>
 <table style="width:80%">
 <tr><th>Order</th><th>Isolation level</th><th>Outcome</th></tr>
 [[s4_table]]
 </table>
-<div class="caption">Table 6. S4 deadlock (<code>results/concurrency/scenarios_log.txt</code>).</div>
+<div class="caption">Table 6. S4 (<code>results/concurrency/scenarios_log.txt</code>).</div>
 <p><b>S6, lost update on payments.</b> In the textbook version two payments each read the paid
-amount (0) and write "what I read + 10". Under READ COMMITTED both commit and the final amount
-is [[s6_rc_final]]: one payment is lost. Under REPEATABLE READ and SERIALIZABLE the second
-write fails with 40001. The application's <code>record_payment</code> avoids the problem at
-every level: it locks the invoice row with <code>FOR UPDATE</code>, so the second payment waits
-(READ COMMITTED) or fails and is retried (the other two levels), and then works with the true
-balance. Two half payments settle the invoice; of two full payments the second is refused;
-an overpayment is refused.</p>
+amount (0) and write "what I read + 10". Under READ COMMITTED both commit and the final amount is
+[[s6_rc_final]]: one payment is lost. Under REPEATABLE READ and SERIALIZABLE the second write fails
+with 40001 instead. The application's <code>record_payment</code> avoids the problem at every
+level: it locks the invoice row with <code>FOR UPDATE</code> before reading the balance. In the
+test two sessions each pay half of a $[[s6_total]] invoice at the same time. The second session
+waits for the lock; under READ COMMITTED it then reads the new balance and commits, and under the
+other two levels it fails with 40001 and the retry commits. Every time, both halves are recorded
+and the invoice ends up paid. (The invoice total depends on which scenarios ran first. The saved run did
+S2, S4 and S6 in one go; S2's 3 kWh late reading and S4's two corrected readings for the same meter's December
+stay until the script restores December at the end, so this invoice includes them. <code>--only S6</code> prints
+111.12, with the same outcomes.)</p>
 <table>
 <tr><th>Case</th><th>Isolation level</th><th>What happened</th><th>Result</th></tr>
 [[s6_table]]
@@ -340,61 +387,69 @@ an overpayment is refused.</p>
 <div class="caption">Table 7. S6 (<code>results/concurrency/scenarios_log.txt</code>).</div>
 
 <h2>6. Conclusions, lessons learned and challenges</h2>
-<p><b>Conclusions.</b> The three questions of Section 1 have clear answers on this data.
-(1) Indexing: a composite B+tree on <code>(meter_id, read_at)</code> serves "one meter over a
-period" best, and it stays fast as the table grows (Table 2); BRIN is the cheap choice for time
-ranges; every index costs insert speed. (2) Partitioning: monthly partitions prune to one
-month when the query filters on <code>read_at</code> directly, and make removing a month
-almost free. (3) Concurrency: only SERIALIZABLE, with retries, keeps every late reading on an
-invoice or a re-bill request, and <code>record_payment</code>'s row lock prevents lost payments
-at every level.</p>
+<p><b>Conclusions.</b> (1) Indexing: the composite B+tree on <code>(meter_id, read_at)</code>
+makes "one meter, one month" [[q1_btree_meter_time_x]]x faster and the covering version
+[[q1_btree_covering_x]]x, and it stays fast as the table grows (Table 2); "all meters at one
+time" needs a B+tree that starts with <code>read_at</code> ([[q2_btree_time_x]]x for one day),
+and a hash index is no better than that B+tree for an exact time while being
+[[hash_larger]] times larger. Every index cuts insert speed, to
+[[w_btree_covering_pct]]&ndash;[[w_btree_time_pct]]% of the unindexed rate. (2) Partitioning:
+monthly partitions prune to one month when the query filters on <code>read_at</code> directly,
+and removing a month becomes almost free. (3) Concurrency: only SERIALIZABLE, with retries, kept
+the late reading on an invoice in S2; a deadlock is resolved by PostgreSQL but avoided by
+touching rows in a fixed order (S4); <code>record_payment</code>'s row lock prevents lost
+payments at every level (S6).</p>
 <ul>
-<li><b>The right index depends on the query's shape.</b> A composite B+tree is the clear
-winner for "one meter over a period". BRIN is a cheap, tiny alternative for time ranges on
-time-ordered data, but slower than a B+tree for narrow ranges. For queries that read a large
-share of the table, no index helps much.</li>
-<li><b>Indexes are not free.</b> The primary key alone cut the insert rate to [[w_pk_pct]]% of the
-unindexed rate, and the covering index is [[cov_pct]]% larger than the plain one.</li>
-<li><b>Partitioning helps only queries written for it.</b> Pruning needs a plain range on the
-partition key (QO1). In return, removing a month is almost free.</li>
-<li><b>Isolation levels change business outcomes.</b> READ COMMITTED and REPEATABLE READ
-silently lost a late reading (S2); SERIALIZABLE prevented it but turns conflicts into errors,
-so the application must retry. Small details matter too: changing one clause from
-<code>DO NOTHING</code> to <code>DO UPDATE</code> closed the S2B race at REPEATABLE READ.</li>
-<li><b>Challenges.</b> Making concurrency reproducible: real races are timing-dependent, so the
+<li><b>Column order is the whole story for a composite index.</b> The same index that made Q1
+fast was ignored for Q2. Reading the plan (which index, how many rows removed by a filter, how
+many buffers) explained every timing.</li>
+<li><b>Indexes are not free.</b> With a constant stream of inserts, each extra index is paid for
+on every reading, so the design keeps only the primary key.</li>
+<li><b>Partitioning helps only queries written for it.</b> A harmless-looking
+<code>date_trunc</code> turned off pruning (QO1). Checking the plan for the list of partitions is
+the easy way to catch this.</li>
+<li><b>Isolation levels change business outcomes.</b> READ COMMITTED and REPEATABLE READ silently
+lost a late reading; SERIALIZABLE prevented it but turns conflicts into errors, so the
+application must retry.</li>
+<li><b>Challenges.</b> Making concurrency reproducible: real races depend on timing, so the
 scenarios step two connections in a fixed order and use a background thread to see whether a
-statement blocks. Making measurements fair: one index at a time, a warm-up run, medians, and
-the saved plan of every case to check that the planner did what the timing suggests. Keeping
-tests from touching real data: they build the schema in a throwaway schema and roll back.</li>
+statement blocks on a lock. Making measurements fair: one index at a time, a warm-up run,
+medians, and a saved plan for every case. Keeping tests away from real data: they build the
+schema in a throwaway schema and roll back.</li>
 </ul>
 
 <h2>7. Limitations and future improvements</h2>
-<p><b>Limitations.</b> All results come from one laptop and warm caches, with synthetic data
-built to have realistic daily and seasonal shape. Only Q1 was compared across data sizes
-(Table 2); the other experiments use one size (about 1M readings). Times under
-about 0.1 ms are near the timer's resolution. The concurrency scenarios show what happens in one
-chosen interleaving under each level; they do not measure how often it happens under load.
-The application bills a whole month in one SERIALIZABLE transaction, which can fail and retry
-if readings for that month are being ingested at the same time. Every result in this report
-except Figures 4 and 6 and the "S2B before the fix" rows was produced on 30 November 2026 by the
-scripts in this repository, using the commands in Section 8. An earlier set of runs gave the same
-plan shapes, buffer counts and scenario outcomes, with medians within run-to-run noise
-(<code>results/README.md</code>).</p>
-<p><b>Future improvements.</b> Larger data sets (10M+ readings) and real smart-meter data;
-billing each premise in its own short transaction; billing in local time with daylight saving;
-incremental rollups instead of full refreshes of the materialized view; a recovery experiment
-with point-in-time recovery from the write-ahead log.</p>
+<p><b>Limitations.</b> All results come from one laptop, with warm caches, and the database and
+client on the same machine. The data is synthetic (built to have a realistic daily and seasonal
+shape). Only Q1 was measured at three data sizes; the other experiments use about 1M readings.
+There is no throughput benchmark: the experiments time single queries, and the concurrency
+scenarios show what happens in one chosen interleaving, not how often it happens under load.
+Timings are medians of 7 runs; no spread is reported, and repeated runs of the same case differed by
+a few percent up to about a third (Section 5). Times below about 0.1 ms are near the timer's resolution, and the
+insert rates vary between runs. The application bills a whole month in one SERIALIZABLE transaction, which can fail and
+retry if readings for that month are ingested at the same time. A late reading for an invoice
+that is already paid is only listed by <code>v_pending_rebill</code>; no adjustment is
+generated.</p>
+<p><b>Future improvements.</b> Larger data sets (10M+ readings) and real smart-meter data; a
+throughput test with many concurrent ingest sessions; billing each premise in its own short
+transaction; billing in local time with daylight saving; automatic adjustments for late
+readings on paid invoices.</p>
 
 <h2>8. Reproducing the results</h2>
-<p><code>docker compose up -d --wait</code>, create a Python virtual environment and install
-<code>requirements.txt</code>, then run <code>python -m src.run_experiments --label check_1m</code>
-(indexes, partitioning, rewrites; add <code>--meters 20</code> or <code>--meters 200</code> for the
-other sizes in Table 2) and, after <code>meterctl init</code>, <code>generate --meters 60</code>
-and <code>seed-billing --through 2025-11</code>, <code>python -m src.concurrency --out check_concurrency</code>.
-The README gives the full steps; <code>results/README.md</code> says which run produced each file.</p>
+<p>Start PostgreSQL with <code>docker compose up -d --wait</code>, create a Python virtual
+environment and install <code>requirements.txt</code>. Then
+<code>python -m src.scaling --out /tmp/q1_scaling_check.csv</code> re-measures Table 2 into a new
+file to compare with <code>results/scaling/q1_scaling.csv</code> (without <code>--out</code> it replaces the saved
+file), <code>python -m src.run_experiments --label check_1m</code>
+rebuilds the database and writes Tables 1, 3 and 4 and the plans to <code>results/check_1m/</code>,
+and <code>python -m src.plots --label check_1m --scaling /tmp/q1_scaling_check.csv --out /tmp/charts_check</code>
+draws the charts into a new folder (without <code>--out</code> it replaces the saved ones in <code>results/charts/</code>). For the concurrency results
+run <code>meterctl init</code>, <code>meterctl generate --meters 60</code>, <code>meterctl seed-billing</code>
+and <code>python -m src.concurrency --out check_concurrency</code>. The README gives the full
+steps; <code>results/README.md</code> lists which command produced each file.</p>
 
 <h2>9. Contribution statement</h2>
-<p>Solo project.</p>
+<p>Solo project. One student is responsible for all parts: database design (ER diagram, schema, normalization), SQL (tables, constraints, views, functions), the data generator, the indexing and partitioning experiments, the concurrency scenarios, benchmarking, the report and the presentation.</p>
 
 </body>
 </html>

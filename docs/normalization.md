@@ -162,16 +162,7 @@ constraint. They are listed here as assumptions, not as guarantees of the schema
   that stops two concurrent billing runs from double-billing.
 * `rebill_request` and `usage_alert` have natural unique keys so retries of the same
   ingestion are idempotent. Alerts use `ON CONFLICT DO NOTHING`; a repeated rebill request
-  uses `ON CONFLICT DO UPDATE SET requested_at = now()`, so a pending request gets a new row
-  version and a billing transaction working from an older snapshot fails with a
-  serialization error instead of deleting it unseen (scenario S2B).
+  uses `ON CONFLICT DO UPDATE SET requested_at = now()`, so it refreshes the pending request
+  instead of adding a second one.
 * Every foreign-key column leads an index (`sql/01_schema.sql`; a test checks this), so
   checks on deletes of parent rows and parent-to-child joins do not scan the child table.
-
-## Denormalization chosen on purpose
-
-`mv_daily_usage` is a materialized view: a stored, redundant daily rollup of
-`meter_reading`. It breaks the "store each fact once" rule on purpose to speed up
-dashboards and reports (experiment QO3). It is read-only, rebuilt with
-`REFRESH MATERIALIZED VIEW CONCURRENTLY`. The report measures the speed-up and the refresh
-cost; between refreshes the view is out of date.

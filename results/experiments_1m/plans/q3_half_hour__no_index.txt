@@ -1,0 +1,13 @@
+SELECT meter_id, kwh FROM lab.reading_flat
+WHERE read_at = '2025-03-12 18:00:00+00'
+
+Gather  (cost=1000.00..14190.14 rows=60 width=8) (actual time=9.988..11.262 rows=59 loops=1)
+  Workers Planned: 2
+  Workers Launched: 2
+  Buffers: shared hit=7744
+  ->  Parallel Seq Scan on reading_flat  (cost=0.00..13184.14 rows=25 width=8) (actual time=6.501..8.909 rows=20 loops=3)
+        Filter: (read_at = '2025-03-12 18:00:00+00'::timestamp with time zone)
+        Rows Removed by Filter: 348149
+        Buffers: shared hit=7744
+Planning Time: 0.033 ms
+Execution Time: 11.270 ms

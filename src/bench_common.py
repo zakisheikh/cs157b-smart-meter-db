@@ -1,29 +1,30 @@
-"""Helpers shared by the benchmark scripts: timing, saving plans, writing results.
+"""Helpers shared by the experiment scripts: timing, saving plans, writing CSV files.
 
-Timing method: each query runs once to warm the cache (result thrown away), then RUNS more
-times under EXPLAIN (ANALYZE, TIMING OFF). We keep the server-side "Execution Time" of each
-run (no network or client time) and report the median, minimum and maximum. One extra
+Timing method: each query runs once to warm the cache (result thrown away), then `runs`
+more times under EXPLAIN (ANALYZE, TIMING OFF). We keep the server-side "Execution Time"
+of each run (no network or client time) and report the median. One extra
 EXPLAIN (ANALYZE, BUFFERS) run is saved as a text plan.
 """
 
 import csv
-import json
-import platform
+import re
 import statistics
 from datetime import datetime, timedelta, timezone
 
-from .db import RESULTS, SQL_DIR, scalar
-
-RUNS = 7
+from .db import SQL_DIR, scalar
 
 
-def exec_times(conn, sql, runs=RUNS):
+def exec_times(conn, sql, runs=7):
     conn.execute(sql).fetchall()                      # warm-up run
     times = []
     for _ in range(runs):
         plan = conn.execute(f"EXPLAIN (ANALYZE, TIMING OFF, FORMAT JSON) {sql}").fetchone()[0]
         times.append(plan[0]["Execution Time"])
     return times
+
+
+def median_ms(conn, sql):
+    return round(statistics.median(exec_times(conn, sql)), 3)
 
 
 def save_plan(conn, sql, path):
@@ -34,19 +35,14 @@ def save_plan(conn, sql, path):
     return lines
 
 
-def summary(times):
-    return {"median_ms": round(statistics.median(times), 3), "min_ms": round(min(times), 3),
-            "max_ms": round(max(times), 3), "runs": len(times)}
-
-
-def out_dir(label):
-    d = RESULTS / label
-    d.mkdir(parents=True, exist_ok=True)
-    return d
+def buffers(plan_lines):
+    """Pages (8 KB buffers) the whole plan touched: hit + read on its first 'Buffers:' line."""
+    line = next(l for l in plan_lines if "Buffers:" in l)
+    return sum(int(x) for x in re.findall(r"(?:hit|read)=(\d+)", line))
 
 
 def pick_params(conn):
-    """Meter 1 (the lowest id with readings), the third month of data, and day 12 of it."""
+    """Meter 1 (the lowest id with readings), the third month of data, day 12 of it, and 18:00 that day."""
     meter = scalar(conn, "SELECT min(meter_id) FROM meter m WHERE EXISTS "
                          "(SELECT 1 FROM meter_reading r WHERE r.meter_id = m.meter_id)")
     first = scalar(conn, "SELECT min(read_at) FROM meter_reading")
@@ -56,37 +52,20 @@ def pick_params(conn):
     m1 = datetime(y + (m == 12), m % 12 + 1, 1, tzinfo=timezone.utc)
     d0 = m0 + timedelta(days=11)
     fmt = lambda t: t.strftime("%Y-%m-%d %H:%M:%S+00")
-    return {"meter": meter, "m0": fmt(m0), "m1": fmt(m1), "d0": fmt(d0), "d1": fmt(d0 + timedelta(days=1))}
+    return {"meter": meter, "m0": fmt(m0), "m1": fmt(m1), "d0": fmt(d0), "d1": fmt(d0 + timedelta(days=1)),
+            "t0": fmt(d0 + timedelta(hours=18))}
 
 
-def environment(conn):
-    """Machine and server settings, saved next to the results."""
-    keys = ["server_version", "shared_buffers", "work_mem", "effective_cache_size",
-            "random_page_cost", "max_parallel_workers_per_gather", "jit"]
-    return {"recorded_at": datetime.now().isoformat(timespec="seconds"),
-            "host": platform.platform(),
-            "postgres": {k: scalar(conn, f"SHOW {k}") for k in keys},
-            "readings": scalar(conn, "SELECT count(*) FROM meter_reading"),
-            "meters": scalar(conn, "SELECT count(*) FROM meter")}
-
-
-def write_json(path, data):
-    path.write_text(json.dumps(data, indent=2, default=str) + "\n")
+def mb(conn, sql, params=None):
+    return round(float(scalar(conn, sql, params)) / 1048576, 3)
 
 
 def write_csv(path, rows):
+    path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
         w.writeheader()
         w.writerows(rows)
-
-
-def total_mb(conn, name):
-    """Size of a table plus its indexes, summing partitions for a partitioned table."""
-    return round(float(scalar(conn, """
-        SELECT sum(pg_total_relation_size(c.oid)) FROM pg_class c
-        WHERE c.oid = %s::regclass OR c.oid IN (SELECT inhrelid FROM pg_inherits WHERE inhparent = %s::regclass)
-    """, (name, name))) / 1048576, 3)
 
 
 def load_queries(filename):

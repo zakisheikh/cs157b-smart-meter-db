@@ -1,7 +1,0 @@
-pair,side,median_ms,min_ms,max_ms,runs,plan_top,same_result
-qo1,before,2.503,2.422,2.771,5,Aggregate  (cost=3109.46..3109.47 rows=1 width=32) (actual time=2.403..2.405 rows=1 loops=1),True
-qo1,after,0.189,0.16,0.199,7,Aggregate  (cost=275.39..275.40 rows=1 width=32) (actual time=0.213..0.213 rows=1 loops=1),True
-qo2,before,11.57,11.194,11.811,5,Nested Loop  (cost=7078.37..7675.65 rows=20 width=16) (actual time=17.770..18.544 rows=20 loops=1),True
-qo2,after,0.433,0.416,0.44,7,Nested Loop  (cost=3.82..81.89 rows=20 width=16) (actual time=0.047..0.389 rows=20 loops=1),True
-qo3,before,100.29,99.929,102.705,5,Sort  (cost=20721.13..20852.71 rows=52629 width=49) (actual time=159.961..159.964 rows=36 loops=1),True
-qo3,after,2.006,1.967,2.063,7,Sort  (cost=370.55..373.28 rows=1095 width=49) (actual time=2.934..2.935 rows=36 loops=1),True

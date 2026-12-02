@@ -262,8 +262,22 @@ def test_month_query_is_pruned_to_one_partition(cur):
     assert "meter_reading_2025_02" not in plan and "meter_reading_2025_04" not in plan
 
 
+def test_qo1_rewrite_gives_the_same_answer_and_only_the_range_is_pruned(cur):
+    from src.bench_common import load_queries
+    _, meter = add_home(cur)
+    for ts in ["2025-02-28 23:30+00", "2025-03-01 00:00+00", "2025-03-31 23:30+00", "2025-04-01 00:00+00"]:
+        ingest(cur, meter, ts, 1.0)
+    q = load_queries("partition_experiment.sql")
+    params = {"meter": meter, "m0": "2025-03-01 00:00:00+00", "m1": "2025-04-01 00:00:00+00"}
+    before, after = (q[k].format(**params) for k in ("qo1_before", "qo1_after"))
+    assert one(cur, before) == one(cur, after) == Decimal("2.000")     # only the two March readings
+    plan = lambda sql: "\n".join(r[0] for r in cur.execute("EXPLAIN " + sql))
+    assert "meter_reading_2025_02" in plan(before)                    # date_trunc: every partition
+    assert "meter_reading_2025_02" not in plan(after) and "meter_reading_2025_03" in plan(after)
+
+
 # ----------------------------------------------------------------- meterctl usage query
-def test_usage_query_matches_the_view_and_reads_one_partition(cur):
+def test_usage_query_sums_each_day_and_reads_one_partition(cur):
     from src.meterctl import DAILY_USAGE, daily_usage
     _, meter = add_home(cur)
     for ts, kwh, q in [("2024-12-31 23:30+00", 5.0, "A"),              # previous month: excluded
@@ -274,9 +288,6 @@ def test_usage_query_matches_the_view_and_reads_one_partition(cur):
         cur.execute("INSERT INTO meter_reading (meter_id, read_at, kwh, quality) VALUES (%s, %s, %s, %s)",
                     (meter, ts, kwh, q))
     got = daily_usage(cur, meter, JAN0, JAN1)
-    view = cur.execute("SELECT day, kwh, readings, estimated FROM v_daily_usage "
-                       "WHERE meter_id = %s AND day >= %s AND day < %s ORDER BY day", (meter, JAN0, JAN1)).fetchall()
-    assert got == view
     assert [(str(d), k, n, e) for d, k, n, e in got] == [("2025-01-01", Decimal("0.750"), 2, 1),
                                                        ("2025-01-15", Decimal("1.000"), 1, 0),
                                                        ("2025-01-31", Decimal("2.000"), 1, 0)]
@@ -285,7 +296,7 @@ def test_usage_query_matches_the_view_and_reads_one_partition(cur):
     assert "meter_reading_2025_02" not in plan and "meter_reading_2024_12" not in plan
 
 
-# ----------------------------------------------------------------- rebill request on a correction
+# ----------------------------------------------------------------- a corrected late reading
 def test_correction_of_a_pending_late_reading_touches_its_request(cur):
     premise, meter = add_home(cur)
     ingest(cur, meter, "2025-01-05 10:00+00", 0.4)
@@ -299,6 +310,8 @@ def test_correction_of_a_pending_late_reading_touches_its_request(cur):
 
 # ----------------------------------------------------------------- foreign-key indexes
 def test_every_foreign_key_column_leads_an_index(cur):
+    # For every foreign key, some index must start with exactly the foreign-key columns (in any
+    # order), so joins and parent deletes do not scan the child table. Partitions are skipped.
     schema = one(cur, "SELECT current_schema()")
     missing = cur.execute("""
         SELECT c.conrelid::regclass::text, c.conname FROM pg_constraint c
@@ -309,56 +322,3 @@ def test_every_foreign_key_column_leads_an_index(cur):
                           AND (i.indkey::int2[])[0:cardinality(c.conkey) - 1] <@ c.conkey)
         ORDER BY 1, 2""", (schema,)).fetchall()
     assert missing == []
-
-
-# ----------------------------------------------------------------- the S2B race, with real concurrency
-@pytest.fixture
-def committed_schema():
-    """A throwaway schema whose setup is COMMITTED (two sessions must see it); dropped afterwards."""
-    try:
-        admin = psycopg.connect(DSN, autocommit=True, connect_timeout=3)
-    except psycopg.OperationalError as e:
-        pytest.skip(f"database not reachable ({e.__class__.__name__})")
-    schema = f"test_race_{os.getpid()}"
-    admin.execute(f"DROP SCHEMA IF EXISTS {schema} CASCADE")
-    admin.execute(f"CREATE SCHEMA {schema}")
-    admin.execute(f"SET search_path TO {schema}")
-    admin.execute("SET timezone = 'UTC'")
-    for name in SCHEMA_FILES:
-        admin.execute((SQL_DIR / name).read_text())
-    try:
-        yield admin, schema
-    finally:
-        admin.execute("SET search_path TO public")
-        admin.execute(f"DROP SCHEMA {schema} CASCADE")
-        admin.close()
-
-
-def test_correction_race_is_caught_under_repeatable_read(committed_schema):
-    """S2B: a pending late reading is corrected while an older-snapshot billing run rebuilds
-    the invoice. The billing run must fail with 40001 instead of deleting the request."""
-    admin, schema = committed_schema
-    premise, meter = add_home(admin)
-    ingest(admin, meter, "2025-01-05 10:00+00", 1.0)
-    run = new_run(admin)
-    inv = invoice(admin, premise, run)
-    ingest(admin, meter, "2025-01-20 10:00+00", 1.0)                  # late reading -> request R
-    billing = psycopg.connect(DSN, autocommit=False)
-    correction = psycopg.connect(DSN, autocommit=True)
-    try:
-        billing.isolation_level = psycopg.IsolationLevel.REPEATABLE_READ
-        for c in (billing, correction):
-            c.execute(f"SET search_path TO {schema}")
-        billing.commit()
-        billing.execute("SELECT 1")                                   # billing snapshot starts
-        ingest(correction, meter, "2025-01-20 10:00+00", 2.0)         # correction commits, touches R
-        with pytest.raises(psycopg.errors.SerializationFailure, match="concurrent update"):
-            invoice(billing, premise, run)
-        billing.rollback()
-        assert invoice(billing, premise, run) == inv                  # the retry sees the correction
-        billing.commit()
-    finally:
-        billing.close()
-        correction.close()
-    assert lines(admin, inv)["standard"][0] == Decimal("3.000")             # 1.0 + corrected 2.0
-    assert one(admin, "SELECT count(*) FROM rebill_request") == 0

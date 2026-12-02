@@ -1,0 +1,26 @@
+SELECT read_at, sum(kwh) AS total_kwh FROM lab.reading_flat
+WHERE read_at >= '2025-03-12 00:00:00+00' AND read_at < '2025-03-13 00:00:00+00'
+GROUP BY read_at ORDER BY read_at
+
+Finalize GroupAggregate  (cost=15308.39..15619.53 rows=2368 width=40) (actual time=12.977..13.980 rows=48 loops=1)
+  Group Key: read_at
+  Buffers: shared hit=7843
+  ->  Gather Merge  (cost=15308.39..15574.04 rows=2118 width=40) (actual time=12.974..13.965 rows=53 loops=1)
+        Workers Planned: 2
+        Workers Launched: 2
+        Buffers: shared hit=7843
+        ->  Partial GroupAggregate  (cost=14308.37..14329.55 rows=1059 width=40) (actual time=11.914..11.993 rows=18 loops=3)
+              Group Key: read_at
+              Buffers: shared hit=7843
+              ->  Sort  (cost=14308.37..14311.02 rows=1059 width=12) (actual time=11.908..11.933 rows=955 loops=3)
+                    Sort Key: read_at
+                    Sort Method: quicksort  Memory: 91kB
+                    Buffers: shared hit=7843
+                    Worker 0:  Sort Method: quicksort  Memory: 91kB
+                    Worker 1:  Sort Method: quicksort  Memory: 52kB
+                    ->  Parallel Seq Scan on reading_flat  (cost=0.00..14255.16 rows=1059 width=12) (actual time=1.825..11.784 rows=955 loops=3)
+                          Filter: ((read_at >= '2025-03-12 00:00:00+00'::timestamp with time zone) AND (read_at < '2025-03-13 00:00:00+00'::timestamp with time zone))
+                          Rows Removed by Filter: 347214
+                          Buffers: shared hit=7727
+Planning Time: 0.046 ms
+Execution Time: 13.999 ms

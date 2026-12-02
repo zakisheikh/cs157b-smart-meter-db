@@ -1,0 +1,9 @@
+SELECT meter_id, kwh FROM lab.reading_flat
+WHERE read_at = '2025-03-12 18:00:00+00'
+
+Index Only Scan using ix on reading_flat  (cost=0.42..13526.22 rows=60 width=8) (actual time=0.029..5.772 rows=59 loops=1)
+  Index Cond: (read_at = '2025-03-12 18:00:00+00'::timestamp with time zone)
+  Heap Fetches: 0
+  Buffers: shared hit=5149
+Planning Time: 0.016 ms
+Execution Time: 5.791 ms

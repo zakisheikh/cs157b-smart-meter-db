@@ -53,11 +53,9 @@ BEGIN
     ON CONFLICT (meter_id, read_at) DO UPDATE
         SET kwh = EXCLUDED.kwh, quality = EXCLUDED.quality, received_at = now();
 
-    -- Re-bill request. If one is already pending for this reading (an earlier late value
-    -- that is now corrected), touch it (DO UPDATE) instead of doing nothing. That gives the
-    -- row a new version, so a billing transaction that started before this correction
-    -- cannot silently delete the request: under REPEATABLE READ or SERIALIZABLE its DELETE
-    -- fails with 40001 and billing is retried with the corrected value (scenario S2B).
+    -- Re-bill request if the reading's period already has an invoice. If one is already
+    -- pending for this reading (a late value that is now corrected), its requested_at is
+    -- refreshed instead of adding a second request.
     INSERT INTO rebill_request AS q (invoice_id, meter_id, read_at)
     SELECT i.invoice_id, p_meter, p_read_at
     FROM meter m

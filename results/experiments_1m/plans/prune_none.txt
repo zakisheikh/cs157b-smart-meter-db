@@ -1,0 +1,41 @@
+SELECT count(*), sum(kwh) FROM meter_reading
+
+Finalize Aggregate  (cost=19343.51..19343.52 rows=1 width=40) (actual time=57.287..58.534 rows=1 loops=1)
+  Buffers: shared hit=7847
+  ->  Gather  (cost=19343.29..19343.50 rows=2 width=40) (actual time=57.094..58.523 rows=3 loops=1)
+        Workers Planned: 2
+        Workers Launched: 2
+        Buffers: shared hit=7847
+        ->  Partial Aggregate  (cost=18343.29..18343.30 rows=1 width=40) (actual time=55.253..55.257 rows=1 loops=3)
+              Buffers: shared hit=7847
+              ->  Parallel Append  (cost=0.00..16167.22 rows=435213 width=4) (actual time=0.006..35.909 rows=348169 loops=3)
+                    Buffers: shared hit=7847
+                    ->  Parallel Seq Scan on meter_reading_2025_10 meter_reading_10  (cost=0.00..1202.32 rows=52232 width=4) (actual time=0.008..5.123 rows=88794 loops=1)
+                          Buffers: shared hit=680
+                    ->  Parallel Seq Scan on meter_reading_2025_05 meter_reading_5  (cost=0.00..1193.97 rows=52197 width=4) (actual time=0.006..5.091 rows=88735 loops=1)
+                          Buffers: shared hit=672
+                    ->  Parallel Seq Scan on meter_reading_2025_03 meter_reading_3  (cost=0.00..1179.06 rows=52206 width=4) (actual time=0.008..4.541 rows=88750 loops=1)
+                          Buffers: shared hit=657
+                    ->  Parallel Seq Scan on meter_reading_2025_07 meter_reading_7  (cost=0.00..1179.04 rows=52204 width=4) (actual time=0.005..5.255 rows=88747 loops=1)
+                          Buffers: shared hit=657
+                    ->  Parallel Seq Scan on meter_reading_2025_12 meter_reading_12  (cost=0.00..1178.55 rows=52155 width=4) (actual time=0.006..4.425 rows=88664 loops=1)
+                          Buffers: shared hit=657
+                    ->  Parallel Seq Scan on meter_reading_2025_01 meter_reading_1  (cost=0.00..1178.26 rows=52126 width=4) (actual time=0.005..5.467 rows=88614 loops=1)
+                          Buffers: shared hit=657
+                    ->  Parallel Seq Scan on meter_reading_2025_08 meter_reading_8  (cost=0.00..1177.74 rows=52174 width=4) (actual time=0.005..1.879 rows=29565 loops=3)
+                          Buffers: shared hit=656
+                    ->  Parallel Seq Scan on meter_reading_2025_09 meter_reading_9  (cost=0.00..1176.94 rows=50494 width=4) (actual time=0.006..2.775 rows=42920 loops=2)
+                          Buffers: shared hit=672
+                    ->  Parallel Seq Scan on meter_reading_2025_04 meter_reading_4  (cost=0.00..1169.05 rows=50505 width=4) (actual time=0.002..4.573 rows=85859 loops=1)
+                          Buffers: shared hit=664
+                    ->  Parallel Seq Scan on meter_reading_2025_11 meter_reading_11  (cost=0.00..1144.75 rows=50475 width=4) (actual time=0.002..4.414 rows=85807 loops=1)
+                          Buffers: shared hit=640
+                    ->  Parallel Seq Scan on meter_reading_2025_06 meter_reading_6  (cost=0.00..1139.84 rows=50484 width=4) (actual time=0.002..3.991 rows=85823 loops=1)
+                          Buffers: shared hit=635
+                    ->  Parallel Seq Scan on meter_reading_2025_02 meter_reading_2  (cost=0.00..1071.64 rows=47164 width=4) (actual time=0.003..3.959 rows=80178 loops=1)
+                          Buffers: shared hit=600
+                    ->  Parallel Seq Scan on meter_reading_default meter_reading_13  (cost=0.00..0.00 rows=1 width=14) (actual time=0.000..0.001 rows=0 loops=1)
+Planning:
+  Buffers: shared hit=1
+Planning Time: 0.099 ms
+Execution Time: 58.576 ms

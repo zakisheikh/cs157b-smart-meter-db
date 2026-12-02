@@ -1,3 +1,0 @@
-S2B READ COMMITTED   {'I2_correction': 'committed', 'billing': 'committed'}, retried=None, invoice kWh=295.886, readings kWh=295.886, rebill requests=0 -> correct
-S2B REPEATABLE READ  {'I2_correction': 'committed', 'billing': 'committed'}, retried=None, invoice kWh=294.886, readings kWh=295.886, rebill requests=0 -> ANOMALY: correction lost
-S2B SERIALIZABLE     {'I2_correction': 'committed', 'billing': 'aborted 40001'}, retried=billing, invoice kWh=295.886, readings kWh=295.886, rebill requests=0 -> correct

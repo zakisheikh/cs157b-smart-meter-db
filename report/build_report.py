@@ -3,12 +3,12 @@ report.html, and prints report.pdf with headless Google Chrome.
 
 Usage:  python3 report/build_report.py [--url https://github.com/<account>/<repo>]
 
-Every number in the report comes from a file in results/ through the functions below; the
-template holds only the text. Standard library only.
+Every number in the report comes from a file in results/; the template holds only the text.
 """
 
 import argparse
 import csv
+import html
 import json
 import os
 import re
@@ -18,9 +18,14 @@ import subprocess
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-REPO = HERE.parent
-RES = REPO / "results"
-ONE_M = RES / "synthetic_1m"
+RES = HERE.parent / "results"
+EXP = RES / "experiments_1m"
+LEVELS = ["READ COMMITTED", "REPEATABLE READ", "SERIALIZABLE"]
+VARIANTS = {"no_index": "no index", "btree_meter_time": "B+tree (meter_id, read_at)",
+            "btree_time": "B+tree (read_at)", "btree_covering": "covering B+tree (meter_id, read_at) INCLUDE (kwh)",
+            "hash_time": "hash (read_at)"}
+QUERIES = {"q1_meter_month": "Q1 one meter, one month", "q2_day_load": "Q2 all meters, one day",
+           "q3_half_hour": "Q3 all meters, one half hour"}
 
 
 def read_csv(path):
@@ -28,229 +33,199 @@ def read_csv(path):
         return list(csv.DictReader(f))
 
 
-def n(x, digits=None):
-    """Format a number: thousands separators, and the given number of decimals."""
-    return f"{x:,.{digits}f}" if digits is not None else f"{x:,}"
-
-
 def ratio(a, b):
     r = a / b
     return f"{r:.0f}" if r >= 10 else f"{r:.1f}"
 
 
-def plan_buffers(name):
-    """Shared buffers of the top plan node of a saved plan (the first 'Buffers:' line)."""
-    text = (ONE_M / "plans" / f"{name}.txt").read_text()
-    return int(re.search(r"Buffers: shared hit=(\d+)", text).group(1))
+def plan_text(name):
+    return (EXP / "plans" / f"{name}.txt").read_text()
 
 
-def plan_partitions(name):
-    """Number of different reading partitions whose rows a saved plan reads."""
-    text = (ONE_M / "plans" / f"{name}.txt").read_text()
-    return len(set(re.findall(r" on (meter_reading_(?:\d{4}_\d{2}|default))\b(?!_pkey)", text)))
+def plan_rows(name, i=0):
+    """Rows produced by the i-th plan node that reports actual rows."""
+    return int(re.findall(r"actual time=\S+ rows=(\d+)", plan_text(name))[i])
 
 
-def numbers():
-    v = {}
-    load = json.loads((ONE_M / "load.json").read_text())
-    env = json.loads((ONE_M / "environment.json").read_text())
-    v.update(readings=n(load["readings"]), meters=load["meters"], load_s=load["load_seconds"],
-             load_rate=n(load["load_rows_per_s"]), table_mb=n(load["meter_reading_total_mb"], 1),
-             db_mb=n(load["database_mb"], 0), flat_mb=n(env["flat_heap_mb"], 1),
-             pg_version=env["postgres"]["server_version"], shared_buffers=env["postgres"]["shared_buffers"],
-             work_mem=env["postgres"]["work_mem"])
+def plan_excerpt(name, lines):
+    """The first `lines` lines of a saved plan, with the cost estimates removed for space."""
+    out = []
+    for line in plan_text(name).split("\n\n", 1)[1].splitlines()[:lines]:
+        line = re.sub(r"\s+\(cost=[^)]*\) \(actual time=[^ ]+ rows=(\d+) loops=\d+\)", r"  (rows=\1)", line)
+        line = line.replace("::timestamp with time zone", "").replace("'::text", "'")
+        out.append(html.escape(line if len(line) <= 100 else line[:97] + "..."))
+    return "\n".join(out)
 
-    idx = {(r["query"], r["variant"]): r for r in read_csv(ONE_M / "index_bench.csv")}
-    med = lambda q, var: float(idx[(q, var)]["median_ms"])
-    size = lambda q, var: float(idx[(q, var)]["index_mb"])
-    for q, short in [("q1_meter_month", "q1"), ("q2_day_load", "q2"), ("q4_month_total", "q4")]:
-        for var, key in [("no_index", "none"), ("btree_meter_time", "btree"), ("btree_covering", "cov"),
-                         ("btree_time", "btree"), ("brin_time", "brin"), ("partitioned_pk", "part")]:
-            if (q, var) in idx:
-                v[f"{short}_{key}"] = f"{med(q, var):.3f}"
-                if var != "no_index":
-                    v[f"{short}_{key}_x"] = ratio(med(q, "no_index"), med(q, var))
-    v.update(sz_btree_mt=n(size("q1_meter_month", "btree_meter_time"), 1),
-             sz_cov=n(size("q1_meter_month", "btree_covering"), 1),
-             sz_btree_time=n(size("q2_day_load", "btree_time"), 1),
-             sz_brin=f"{size('q2_day_load', 'brin_time'):.3f}",
-             brin_smaller=ratio(size("q2_day_load", "btree_time"), size("q2_day_load", "brin_time")),
-             cov_pct=f"{100 * (size('q1_meter_month', 'btree_covering') / size('q1_meter_month', 'btree_meter_time') - 1):.0f}")
-    names = {"no_index": "no index", "btree_meter_time": "B+tree (meter_id, read_at)",
-             "btree_covering": "covering B+tree (meter_id, read_at) INCLUDE (kwh)",
-             "btree_time": "B+tree (read_at)", "brin_time": "BRIN (read_at)",
-             "partitioned_pk": "partitioned table (primary key of each month)"}
-    qnames = {"q1_meter_month": "Q1 one meter, one month", "q2_day_load": "Q2 all meters, one day",
-              "q4_month_total": "Q4 all meters, one month"}
-    rows = []
-    for q in qnames:
-        rows.append(f"<tr><td colspan=5><b>{qnames[q]}</b></td></tr>")
-        for var in names:
-            if (q, var) not in idx:
-                continue
+
+def index_numbers(v):
+    idx = {(r["query"], r["variant"]): r for r in read_csv(EXP / "index_bench.csv")}
+    table = []
+    for q, title in QUERIES.items():
+        table.append(f"<tr><td colspan=5><b>{title}</b></td></tr>")
+        base = float(idx[(q, "no_index")]["median_ms"])
+        for var, name in VARIANTS.items():
             r = idx[(q, var)]
-            plan_top = re.split(r" using | on |  \(", r["plan_top"])[0].strip()
-            sz = "" if var in ("no_index", "partitioned_pk") else n(float(r["index_mb"]), 3 if float(r["index_mb"]) < 1 else 1)
-            speed = "" if var == "no_index" else ratio(med(q, "no_index"), med(q, var)) + "x"
-            rows.append(f"<tr><td>&nbsp;&nbsp;{names[var]}</td>"
-                        f"<td class=r>{float(r['median_ms']):.3f}</td><td class=r>{speed}</td>"
-                        f"<td class=r>{sz}</td><td>{plan_top}</td></tr>")
-    v["index_table"] = "\n".join(rows)
-    for p in ["q1_meter_month__no_index", "q1_meter_month__btree_meter_time", "q1_meter_month__btree_covering",
-              "q2_day_load__btree_time", "q2_day_load__brin_time", "q4_month_total__btree_time",
-              "q4_month_total__brin_time", "pruning_plan_time", "pruning_none_full_scan", "pruning_run_time",
-              "qo1_before", "qo1_after", "qo2_before", "qo2_after", "qo3_before", "qo3_after"]:
-        v["buf_" + p] = n(plan_buffers(p))
-    v["full_scan_parts"] = plan_partitions("pruning_none_full_scan")
-    v["qo1_before_parts"] = plan_partitions("qo1_before")
-    v["run_time_removed"] = re.search(r"Subplans Removed: (\d+)",
-                                      (ONE_M / "plans" / "pruning_run_time.txt").read_text()).group(1)
+            key = f"{q[:2]}_{var}"
+            v[key] = f"{float(r['median_ms']):.3f}"
+            v[key + "_buf"] = f"{int(r['buffers']):,}"
+            v[key + "_x"] = ratio(base, float(r["median_ms"]))
+            v["mb_" + var] = f"{float(r['index_mb']):.1f}"
+            node = r["plan_top"].replace(" using ix on reading_flat", "")
+            # a time near the timer's resolution gives a ratio that cannot be read to the last digit
+            shown = "&gt;1000x*" if float(v[key + "_x"]) >= 1000 else v[key + "_x"] + "x"
+            table.append(f"<tr><td>&nbsp;&nbsp;{name}</td><td class=r>{float(r['median_ms']):.3f}</td>"
+                         f"<td class=r>{'' if var == 'no_index' else shown}</td>"
+                         f"<td class=r>{int(r['buffers']):,}</td><td>{node}</td></tr>")
+    v["index_table"] = "\n".join(table)
+    size = lambda var: float(idx[("q1_meter_month", var)]["index_mb"])
+    v["cov_pct"] = f"{100 * (size('btree_covering') / size('btree_meter_time') - 1):.0f}"
+    v["hash_larger"] = ratio(size("hash_time"), size("btree_time"))
+    removed = int(re.search(r"Rows Removed by Filter: (\d+)", plan_text("q1_meter_month__btree_time")).group(1))
+    v.update(q1_rows=f"{plan_rows('q1_meter_month__btree_meter_time'):,}",
+             q2_rows=f"{plan_rows('q2_day_load__btree_time', 1):,}",
+             q3_rows=f"{plan_rows('q3_half_hour__btree_time'):,}",
+             q1_removed=f"{removed:,}", q1_scanned=f"{removed + plan_rows('q1_meter_month__btree_time'):,}")
 
-    write = {r["variant"]: r for r in read_csv(ONE_M / "write_cost.csv")}
-    wnames = {"no_index": "no index", "btree_pk": "B+tree primary key (meter_id, read_at)",
-              "btree_time": "B+tree (read_at)", "brin_time": "BRIN (read_at)"}
+    write = {r["variant"]: r for r in read_csv(EXP / "write_cost.csv")}
     base = int(write["no_index"]["rows_per_s"])
     v["write_table"] = "\n".join(
-        f"<tr><td>{wnames[k]}</td><td class=r>{n(int(write[k]['rows_per_s']))}</td>"
-        f"<td class=r>{100 * int(write[k]['rows_per_s']) / base:.0f}%</td>"
-        f"<td class=r>{n(float(write[k]['index_mb']), 3 if float(write[k]['index_mb']) < 1 else 2)}</td></tr>"
-        for k in wnames)
-    v.update(write_rows=n(int(write["no_index"]["rows"])),
-             w_pk_pct=f"{100 * int(write['btree_pk']['rows_per_s']) / base:.0f}",
-             w_brin_pct=f"{100 * int(write['brin_time']['rows_per_s']) / base:.0f}")
+        f"<tr><td>{VARIANTS[k]}</td><td class=r>{'' if k == 'no_index' else v['mb_' + k]}</td>"
+        f"<td class=r>{int(write[k]['rows_per_s']):,}</td><td class=r>{100 * int(write[k]['rows_per_s']) / base:.0f}%</td></tr>"
+        for k in VARIANTS)
+    for k in VARIANTS:
+        v[f"w_{k}_pct"] = f"{100 * int(write[k]['rows_per_s']) / base:.0f}"
 
-    maint = read_csv(ONE_M / "partition_maintenance.csv")
+
+def scaling_numbers(v):
+    rows = read_csv(RES / "scaling" / "q1_scaling.csv")
+    v["scaling_table"] = "\n".join(
+        f"<tr><td class=r>{int(r['readings']):,}</td><td class=r>{r['meters']}</td><td class=r>{float(r['table_mb']):.1f}</td>"
+        f"<td class=r>{float(r['no_index_ms']):.3f}</td><td class=r>{float(r['btree_ms']):.3f}</td>"
+        f"<td class=r>{float(r['covering_ms']):.3f}</td><td class=r>{float(r['btree_mb']):.1f}</td></tr>" for r in rows)
+    first, last = rows[0], rows[-1]
+    # estimate only (not measured): pages of March in the flat table = MB * 128 pages/MB * 31/365
+    march = [float(r["table_mb"]) * 128 * 31 / 365 for r in rows]
+    q1_rows = int(v["q1_rows"].replace(",", ""))              # meter 1's March readings (Table 1 plans)
+    touched = [min(p, q1_rows) for p in march]
+    v.update(sc_march_pages=", ".join(f"{p:,.0f}" for p in march[:-1]) + f" and {march[-1]:,.0f}",
+             sc_touch_pages=", ".join(f"{p:,.0f}" for p in touched[:-1]) + f" and up to {touched[-1]:,.0f}",
+             sc_touch_x=ratio(touched[-1], touched[0]))
+    mid = next(r for r in rows if int(r["meters"]) == 60)
+    v.update(sc_mid_none=f"{float(mid['no_index_ms']):.3f}", sc_mid_btree=f"{float(mid['btree_ms']):.3f}")
+    v.update(sc_rows_x=ratio(int(last["readings"]), int(first["readings"])),
+             sc_none_x=ratio(float(last["no_index_ms"]), float(first["no_index_ms"])),
+             sc_btree_x=ratio(float(last["btree_ms"]), float(first["btree_ms"])),
+             sc_cov_lo=f"{min(float(r['covering_ms']) for r in rows):.3f}",
+             sc_cov_hi=f"{max(float(r['covering_ms']) for r in rows):.3f}",
+             sc_mb_x=ratio(float(last["btree_mb"]), float(first["btree_mb"])))
+
+
+def partition_numbers(v):
+    pq = {r["query"]: r for r in read_csv(EXP / "partition_queries.csv")}
+    for name, r in pq.items():
+        v[f"{name}_ms"] = f"{float(r['median_ms']):.3f}"
+        v[f"{name}_buf"] = f"{int(r['buffers']):,}"
+        v[f"{name}_parts"] = r["partitions_read"]
+    v["qo1_x"] = ratio(float(pq["qo1_before"]["median_ms"]), float(pq["qo1_after"]["median_ms"]))
+    v["qo1_same"] = "the same" if pq["qo1_after"]["same_answer_as_pair"] == "True" else "DIFFERENT"
+    v["prune_x"] = ratio(int(pq["prune_none"]["buffers"]), int(pq["prune_one_month"]["buffers"]))
+    names = {"prune_one_month": "One month, <code>read_at &gt;= '2025-03-01' AND read_at &lt; '2025-04-01'</code>",
+             "prune_none": "No filter on <code>read_at</code> (whole table)",
+             "qo1_before": "QO1 before: meter 1, <code>date_trunc('month', read_at) = '2025-03-01'</code>",
+             "qo1_after": "QO1 after: meter 1, the same month as a range on <code>read_at</code>"}
+    v["partition_table"] = "\n".join(
+        f"<tr><td>{names[k]}</td><td class=r>{pq[k]['partitions_read']}</td><td class=r>{int(pq[k]['buffers']):,}</td>"
+        f"<td class=r>{float(pq[k]['median_ms']):.3f}</td></tr>" for k in names)
+    est_b, act_b = re.search(r"Append\s+\(cost=\S+ rows=(\d+) .*?actual time=\S+ rows=(\d+)", plan_text("qo1_before")).groups()
+    est_a = re.search(r"Bitmap Heap Scan on \S+ \S+\s+\(cost=\S+ rows=(\d+)", plan_text("qo1_after")).group(1)
+    v.update(qo1_est_before=f"{int(est_b):,}", qo1_actual=f"{int(act_b):,}", qo1_est_after=f"{int(est_a):,}")
+    v["plan_qo1_before"] = plan_excerpt("qo1_before", 13) + f"\n        ... the same for the other {int(pq['qo1_before']['partitions_read']) - 1} partitions"
+    v["plan_qo1_after"] = plan_excerpt("qo1_after", 9)
+
+    maint = read_csv(EXP / "partition_maintenance.csv")
     m = lambda meth, col: statistics.median(float(r[col]) for r in maint if r["method"] == meth)
     v.update(del_ms=f"{m('delete_rows', 'seconds') * 1000:.1f}", drop_ms=f"{m('drop_partition', 'seconds') * 1000:.1f}",
              del_wal=f"{m('delete_rows', 'wal_mb'):.2f}", drop_wal=f"{m('drop_partition', 'wal_mb'):.3f}",
-             del_rows=n(int(maint[0]["rows_deleted"])),
+             del_rows=f"{int(maint[0]['rows_deleted']):,}",
+             del_ms_lo=f"{min(float(r['seconds']) for r in maint if r['method'] == 'delete_rows') * 1000:.1f}",
+             del_ms_hi=f"{max(float(r['seconds']) for r in maint if r['method'] == 'delete_rows') * 1000:.1f}",
+             drop_ms_lo=f"{min(float(r['seconds']) for r in maint if r['method'] == 'drop_partition') * 1000:.1f}",
+             drop_ms_hi=f"{max(float(r['seconds']) for r in maint if r['method'] == 'drop_partition') * 1000:.1f}",
              maint_x=ratio(m("delete_rows", "seconds"), m("drop_partition", "seconds")),
              wal_x=ratio(m("delete_rows", "wal_mb"), m("drop_partition", "wal_mb")))
 
-    qo = {(r["pair"], r["side"]): r for r in read_csv(ONE_M / "query_opt.csv")}
-    qnames = {"qo1": "QO1 one meter's month: <code>date_trunc('month', read_at) = ...</code> &rarr; range on <code>read_at</code>",
-              "qo2": "QO2 latest reading per meter: GROUP BY max + join back &rarr; LATERAL ... LIMIT 1",
-              "qo3": "QO3 monthly kWh by region: from raw readings &rarr; from <code>mv_daily_usage</code>"}
-    rows = []
-    for p, label in qnames.items():
-        b, a = float(qo[(p, "before")]["median_ms"]), float(qo[(p, "after")]["median_ms"])
-        v[f"{p}_before"], v[f"{p}_after"], v[f"{p}_x"] = f"{b:.3f}", f"{a:.3f}", ratio(b, a)
-        same = "yes" if qo[(p, "after")]["same_result"] == "True" else "NO"
-        rows.append(f"<tr><td>{label}</td><td class=r>{b:.3f}</td><td class=r>{a:.3f}</td>"
-                    f"<td class=r>{ratio(b, a)}x</td><td class=r>{same}</td></tr>")
-    v["qo_table"] = "\n".join(rows)
-    ops = {r["operation"]: float(r["median_ms"]) for r in read_csv(ONE_M / "app_ops.csv")}
-    v.update(refresh_ms=f"{ops['refresh_mv']:.0f}", refresh_conc_ms=f"{ops['refresh_mv_concurrently']:.0f}")
-
-    v.update(concurrency_tables(), **terminal_numbers(), **scaling_table())
-    return v
-
-
-def scaling_table():
-    """Q1 at three data sizes: results/scaling/synthetic_0.35m, synthetic_1m, scaling/synthetic_3.5m."""
-    rows, none, btree, sizes = [], [], [], []
-    for folder in [RES / "scaling" / "synthetic_0.35m", ONE_M, RES / "scaling" / "synthetic_3.5m"]:
-        load = json.loads((folder / "load.json").read_text())
-        idx = {r["variant"]: r for r in read_csv(folder / "index_bench.csv") if r["query"] == "q1_meter_month"}
-        med = lambda var: float(idx[var]["median_ms"])
-        rows.append(f"<tr><td class=r>{n(load['readings'])}</td><td class=r>{load['meters']}</td>"
-                    f"<td class=r>{med('no_index'):.3f}</td><td class=r>{med('btree_meter_time'):.3f}</td>"
-                    f"<td class=r>{med('btree_covering'):.3f}</td><td class=r>{med('partitioned_pk'):.3f}</td>"
-                    f"<td class=r>{float(idx['btree_meter_time']['index_mb']):.1f}</td></tr>")
-        none.append(f"{med('no_index'):.1f}")
-        btree.append(f"{med('btree_meter_time'):.2f}")
-        sizes.append(f"{load['readings'] / 1e6:.2f}".rstrip("0") + "M")
-    arrow = " &rarr; "
-    return {"scaling_table": "\n".join(rows), "scale_sizes": arrow.join(sizes),
-            "scale_none": arrow.join(none), "scale_btree": arrow.join(btree)}
-
 
 def outcome_text(outcome):
-    """Short text for a scenario outcome, e.g. 'both committed' or 'billing aborted 40001'."""
-    names = {"I2_correction": "correction"}
     if all(val == "committed" for val in outcome.values()):
         return "both committed"
-    return "; ".join(f"{names.get(k, k)} {val}" for k, val in outcome.items() if val != "committed")
+    return "; ".join(f"{k} {val}" for k, val in outcome.items() if val != "committed")
 
 
-def concurrency_tables():
-    v = {}
+def concurrency_numbers(v):
     conc = json.loads((RES / "concurrency" / "scenarios.json").read_text())
-    before = json.loads((RES / "concurrency_before_rebill_fix" / "scenarios.json").read_text())
-    env = json.loads((RES / "concurrency" / "environment.json").read_text())
-    v["conc_readings"] = n(env["readings"])
-    levels = ["READ COMMITTED", "REPEATABLE READ", "SERIALIZABLE"]
-    short = {"READ COMMITTED": "READ COMMITTED", "REPEATABLE READ": "REPEATABLE READ", "SERIALIZABLE": "SERIALIZABLE"}
-
-    def verdict(bad):
-        return "<b class=bad>lost</b>" if bad else "correct"
-
+    v["conc_readings"] = f"{conc['readings_in_database']:,}"
     rows = []
-    for lvl in levels:
+    for lvl in LEVELS:
         r = conc["S2_late_reading"][lvl]
-        rows.append(f"<tr><td>S2 late reading during billing</td><td>{short[lvl]}</td><td>{outcome_text(r['outcome'])}"
-                    f"{', retried' if r['retried'] else ''}</td><td class=r>{r['invoice_kwh']:.3f}</td>"
-                    f"<td class=r>{r['readings_kwh']:.3f}</td><td>{verdict(r['late_reading_lost'])}</td></tr>")
-    for tag, data in [("S2B before the fix", before), ("S2B after the fix", conc)]:
-        for lvl in levels:
-            r = data["S2B_correction_after_request"][lvl]
-            rows.append(f"<tr><td>{tag}</td><td>{short[lvl]}</td><td>{outcome_text(r['outcome'])}"
-                        f"{', retried' if r['retried'] else ''}</td><td class=r>{r['invoice_kwh']:.3f}</td>"
-                        f"<td class=r>{r['readings_kwh']:.3f}</td><td>{verdict(r['correction_lost'])}</td></tr>")
+        rows.append(f"<tr><td>{lvl}</td><td>{outcome_text(r['outcome'])}{', billing retried' if r['retried'] else ''}</td>"
+                    f"<td class=r>{r['invoice_kwh']:.3f}</td><td class=r>{r['readings_kwh']:.3f}</td>"
+                    f"<td class=r>{r['rebill_requests']}</td>"
+                    f"<td>{'<b class=bad>reading lost</b>' if r['late_reading_lost'] else 'correct'}</td></tr>")
     v["s2_table"] = "\n".join(rows)
-    for lvl, key in zip(levels, ["rc", "rr", "ser"]):
-        r = conc["S2_late_reading"][lvl]
-        v[f"s2_{key}_inv"], v[f"s2_{key}_db"] = f"{r['invoice_kwh']:.3f}", f"{r['readings_kwh']:.3f}"
-        b = before["S2B_correction_after_request"][lvl]
-        v[f"s2b_before_{key}_inv"], v[f"s2b_before_{key}_db"] = f"{b['invoice_kwh']:.3f}", f"{b['readings_kwh']:.3f}"
+    rc = conc["S2_late_reading"]["READ COMMITTED"]
+    v.update(s2_inv=f"{rc['invoice_kwh']:.3f}", s2_db=f"{rc['readings_kwh']:.3f}")
 
-    rows = []
-    for r in conc["S4_deadlock"]:
-        label = "opposite order" if r["variant"] == "opposite_order" else "sorted order"
-        res = ", ".join(f"{k} {val}" for k, val in r["outcome"].items())
-        rows.append(f"<tr><td>{label}</td><td>{short[r['level']]}</td><td>{res}</td></tr>")
-    v["s4_table"] = "\n".join(rows)
+    v["s4_table"] = "\n".join(
+        f"<tr><td>{'opposite order' if r['variant'] == 'opposite_order' else 'sorted order'}</td><td>{r['level']}</td>"
+        f"<td>{', '.join(f'{k} {val}' for k, val in r['outcome'].items())}</td></tr>" for r in conc["S4_deadlock"])
 
     rows = []
     for r in conc["S6_lost_update"]:
-        variant = r["variant"]
-        if variant == "naive_read_then_write":
-            res = f"{outcome_text(r['outcome'])}; final paid {r['final_paid']:.2f} after {r['committed_payments']} x 10"
-            rows.append(f"<tr><td>naive read-then-write</td><td>{short[r['level']]}</td><td>{res}</td>"
-                        f"<td>{'<b class=bad>lost update</b>' if r['lost_update'] else 'correct'}</td></tr>")
-        elif variant in ("two_halves", "two_full_payments"):
-            t2 = r["outcome"]["T2"]
-            t2 = "T2 refused (invoice already paid)" if t2.startswith("refused") else f"T2 {t2}"
-            if r["t2_waited"]:
-                t2 = "T2 waited for the row lock, then " + t2[3:]
-            if r["retried"]:
-                t2 += ", retry " + ("refused (invoice already paid)" if "refused" in r["retried"] else "committed")
-            res = f"{t2}; final {r['final_status']}, balance {r['balance']:.2f}"
-            label = "record_payment, two halves" if variant == "two_halves" else "record_payment, two full payments"
-            rows.append(f"<tr><td>{label}</td><td>{short[r['level']]}</td><td>{res}</td>"
-                        f"<td>{'<b class=bad>wrong</b>' if r['anomaly'] else 'correct'}</td></tr>")
-        elif variant == "overpay":
-            rows.append(f"<tr><td>record_payment, total + 10</td><td>one session</td>"
-                        f"<td>refused: more than the open balance</td>"
-                        f"<td>{'correct' if r['outcome'].startswith('refused') else '<b class=bad>accepted</b>'}</td></tr>")
+        if r["case"] == "naive":
+            n = {1: "one committed payment", 2: "two committed payments"}.get(r["committed_payments"], f"{r['committed_payments']} committed payments")
+            res = f"{outcome_text(r['outcome'])}; paid {r['final_paid']:.2f} for {n} of 10"
+            ok = "<b class=bad>lost update</b>" if r["lost_update"] else "correct"
+            rows.append(f"<tr><td>naive read, then write paid + 10</td><td>{r['level']}</td><td>{res}</td><td>{ok}</td></tr>")
+        else:
+            t2 = "T2 waited for the row lock, then " if r["t2_waited"] else "T2 "
+            t2 += "committed" if r["outcome"]["T2"] == "committed" else f"{r['outcome']['T2']}, retried and committed"
+            res = f"{t2}; invoice {r['final_status']}, paid {r['paid']:.2f} of {r['invoice_total']:.2f}"
+            ok = "<b class=bad>wrong</b>" if r["anomaly"] else "correct"
+            rows.append(f"<tr><td><code>record_payment</code>, two halves</td><td>{r['level']}</td><td>{res}</td><td>{ok}</td></tr>")
     v["s6_table"] = "\n".join(rows)
-    naive_rc = next(r for r in conc["S6_lost_update"] if r["variant"] == "naive_read_then_write"
-                    and r["level"] == "READ COMMITTED")
+    naive_rc = next(r for r in conc["S6_lost_update"] if r["case"] == "naive" and r["level"] == "READ COMMITTED")
     v["s6_rc_final"] = f"{naive_rc['final_paid']:.2f}"
-    return v
+    v["s6_total"] = f"{next(r for r in conc['S6_lost_update'] if r['case'] != 'naive')['invoice_total']:.2f}"
 
 
-def terminal_numbers():
+def terminal_numbers(v):
+    # Figure 10: the S2 capture shortened the way demo.sh 3 prints it (presentation/demo.sh pipes it through sed)
+    pat = re.compile(r"^(S2 [A-Z ]*[A-Z]) +\{'ingest': '[^']*', 'billing': '([^']*)'\}, retried=\w+, invoice kWh=([\d.]+), "
+                     r"readings kWh=([\d.]+), rebill requests=(\d+) ")
+    lines = (RES / "terminal" / "concurrency_s2.txt").read_text().splitlines()
+    v["s2_demo_lines"] = html.escape("\n".join(pat.sub(r"\1 | billing \2 | invoice \3 | readings \4 | rebills \5 ", l) for l in lines))
     demo = (RES / "terminal" / "demo_index.txt").read_text()
     m = re.search(r"median of 5 runs: ([\d.]+) ms -> ([\d.]+) ms\s+\((\d+)x faster\)", demo)
+    v.update(demo_before=m.group(1), demo_after=m.group(2), demo_x=m.group(3))
     usage = (RES / "terminal" / "meterctl_usage.txt").read_text()
     bills = re.findall(r"billed ([\d,.]+) kWh, \$([\d,.]+)", usage)
-    ingested = re.search(r"ingested ([\d,]+) readings", usage).group(1)
     runs = re.findall(r"done, (\d+) invoices in ([\d.]+)s", usage)
-    return {"bill_n": runs[0][0], "bill1_s": runs[0][1], "bill2_s": runs[1][1],
-            "demo_before": m.group(1), "demo_after": m.group(2), "demo_x": m.group(3),
-            "bill1_kwh": bills[0][0], "bill1_usd": bills[0][1], "bill2_kwh": bills[1][0], "bill2_usd": bills[1][1],
-            "late_n": ingested}
+    v.update(bill_n=runs[0][0], bill1_kwh=bills[0][0], bill1_usd=bills[0][1], bill2_kwh=bills[1][0], bill2_usd=bills[1][1],
+             late_n=re.search(r"ingested ([\d,]+) readings", usage).group(1),
+             rebill_n=re.search(r"rebill requests \+(\d+)", usage).group(1))
+
+
+def numbers():
+    setup = json.loads((EXP / "setup.json").read_text())
+    v = {"readings": f"{setup['readings']:,}", "load_s": setup["load_seconds"], "load_rate": f"{setup['load_rows_per_s']:,}",
+         "table_mb": f"{setup['meter_reading_mb']:.1f}", "flat_mb": f"{setup['flat_copy_mb']:.1f}",
+         "pg_version": setup["server_version"]}
+    index_numbers(v)
+    scaling_numbers(v)
+    partition_numbers(v)
+    concurrency_numbers(v)
+    terminal_numbers(v)
+    return v
 
 
 def main():
@@ -258,14 +233,12 @@ def main():
     ap.add_argument("--url", default="", help="repository URL for the title page")
     args = ap.parse_args()
     v = numbers()
-    v["repo_url"] = (f'<a href="{args.url}">{args.url}</a>' if args.url
-                     else "&lt;repository URL&gt; (rebuild with --url to fill in)")
+    v["repo_url"] = f'<a href="{args.url}">{args.url}</a>' if args.url else "&lt;repository URL&gt;"
     template = (HERE / "report_template.html").read_text()
     missing = sorted(set(re.findall(r"\[\[(\w+)\]\]", template)) - set(v))
     if missing:
         raise SystemExit(f"template keys without a value: {missing}")
-    html = re.sub(r"\[\[(\w+)\]\]", lambda mt: str(v[mt.group(1)]), template)
-    (HERE / "report.html").write_text(html)
+    (HERE / "report.html").write_text(re.sub(r"\[\[(\w+)\]\]", lambda mt: str(v[mt.group(1)]), template))
     print("wrote report/report.html")
 
     chrome = next((c for c in [os.environ.get("CHROME"), "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",

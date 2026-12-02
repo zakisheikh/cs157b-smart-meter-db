@@ -1,0 +1,5 @@
+query,median_ms,buffers,partitions_read,plan_top,same_answer_as_pair
+prune_one_month,6.056,657,1,Aggregate,
+prune_none,28.952,7847,13,Finalize Aggregate,
+qo1_before,6.285,7827,13,Aggregate,True
+qo1_after,0.321,665,1,Aggregate,True

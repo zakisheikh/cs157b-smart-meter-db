@@ -1,22 +1,15 @@
 S2 READ COMMITTED   {'ingest': 'committed', 'billing': 'committed'}, retried=None, invoice kWh=293.886, readings kWh=296.886, rebill requests=0 -> ANOMALY: late reading lost
 S2 REPEATABLE READ  {'ingest': 'committed', 'billing': 'committed'}, retried=None, invoice kWh=293.886, readings kWh=296.886, rebill requests=0 -> ANOMALY: late reading lost
 S2 SERIALIZABLE     {'ingest': 'committed', 'billing': 'aborted 40001'}, retried=billing, invoice kWh=296.886, readings kWh=296.886, rebill requests=0 -> correct
-S2B READ COMMITTED   {'I2_correction': 'committed', 'billing': 'committed'}, retried=None, invoice kWh=295.886, readings kWh=295.886, rebill requests=0 -> correct
-S2B REPEATABLE READ  {'I2_correction': 'committed', 'billing': 'aborted 40001'}, retried=billing, invoice kWh=295.886, readings kWh=295.886, rebill requests=0 -> correct
-S2B SERIALIZABLE     {'I2_correction': 'committed', 'billing': 'aborted 40001'}, retried=billing, invoice kWh=295.886, readings kWh=295.886, rebill requests=0 -> correct
 S4 opposite_order  READ COMMITTED   {'T1': 'aborted 40P01', 'T2': 'committed'}
-S4 opposite_order  REPEATABLE READ  {'T1': 'aborted 40P01', 'T2': 'committed'}
-S4 opposite_order  SERIALIZABLE     {'T1': 'aborted 40P01', 'T2': 'committed'}
+S4 opposite_order  REPEATABLE READ  {'T1': 'committed', 'T2': 'aborted 40P01'}
+S4 opposite_order  SERIALIZABLE     {'T1': 'committed', 'T2': 'aborted 40P01'}
 S4 sorted          READ COMMITTED   {'T1': 'committed', 'T2': 'committed'}
 S4 sorted          REPEATABLE READ  {'T1': 'committed', 'T2': 'aborted 40001'}
 S4 sorted          SERIALIZABLE     {'T1': 'committed', 'T2': 'aborted 40001'}
-S6 naive_read_then_write READ COMMITTED   both read 0/0, {'T1': 'committed', 'T2': 'committed'}, final paid=10.00 for 2 committed payments of 10 -> ANOMALY: lost update
-S6 naive_read_then_write REPEATABLE READ  both read 0/0, {'T1': 'committed', 'T2': 'aborted 40001'}, final paid=10.00 for 1 committed payments of 10 -> correct
-S6 naive_read_then_write SERIALIZABLE     both read 0/0, {'T1': 'committed', 'T2': 'aborted 40001'}, final paid=10.00 for 1 committed payments of 10 -> correct
-S6 two_halves               READ COMMITTED   total=112.09 T2 waited=True, {'T1': 'committed', 'T2': 'committed'}, None, final status=paid paid=112.09 balance=0.00 -> correct
-S6 two_halves               REPEATABLE READ  total=112.09 T2 waited=True, {'T1': 'committed', 'T2': 'aborted 40001'}, T2 retried: committed, final status=paid paid=112.09 balance=0.00 -> correct
-S6 two_halves               SERIALIZABLE     total=112.09 T2 waited=True, {'T1': 'committed', 'T2': 'aborted 40001'}, T2 retried: committed, final status=paid paid=112.09 balance=0.00 -> correct
-S6 two_full_payments        READ COMMITTED   total=112.09 T2 waited=True, {'T1': 'committed', 'T2': 'refused: invoice 676 is paid, not open for payment'}, None, final status=paid paid=112.09 balance=0.00 -> correct
-S6 two_full_payments        REPEATABLE READ  total=112.09 T2 waited=True, {'T1': 'committed', 'T2': 'aborted 40001'}, T2 retried: refused: invoice 677 is paid, not open for payment, final status=paid paid=112.09 balance=0.00 -> correct
-S6 two_full_payments        SERIALIZABLE     total=112.09 T2 waited=True, {'T1': 'committed', 'T2': 'aborted 40001'}, T2 retried: refused: invoice 678 is paid, not open for payment, final status=paid paid=112.09 balance=0.00 -> correct
-S6 overpay record_payment         pay total+10 on total=112.09: refused: payment 122.09 is more than the open balance 112.09 of invoice 679, status=issued balance=112.09
+S6 naive read-then-write   READ COMMITTED   both read 0/0, {'T1': 'committed', 'T2': 'committed'}, final paid=10.00 for 2 committed payments of 10 -> ANOMALY: lost update
+S6 naive read-then-write   REPEATABLE READ  both read 0/0, {'T1': 'committed', 'T2': 'aborted 40001'}, final paid=10.00 for 1 committed payments of 10 -> correct
+S6 naive read-then-write   SERIALIZABLE     both read 0/0, {'T1': 'committed', 'T2': 'aborted 40001'}, final paid=10.00 for 1 committed payments of 10 -> correct
+S6 record_payment (halves) READ COMMITTED   total=112.41 T2 waited=True, {'T1': 'committed', 'T2': 'committed'}, retried=None, final status=paid paid=112.41 balance=0.00 -> correct
+S6 record_payment (halves) REPEATABLE READ  total=112.41 T2 waited=True, {'T1': 'committed', 'T2': 'aborted 40001'}, retried=T2, final status=paid paid=112.41 balance=0.00 -> correct
+S6 record_payment (halves) SERIALIZABLE     total=112.41 T2 waited=True, {'T1': 'committed', 'T2': 'aborted 40001'}, retried=T2, final status=paid paid=112.41 balance=0.00 -> correct

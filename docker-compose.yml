@@ -14,33 +14,36 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./sql:/sql:ro
-    shm_size: 1g
+    shm_size: 1g                    # shared memory for PostgreSQL's parallel workers (Docker's default is 64 MB)
     command:
+      # Every non-default setting is explained below. All experiments ran with exactly these
+      # values, and the same values applied to every index variant: none was tuned per variant.
       - postgres
       - -c
-      - shared_buffers=1GB
+      - shared_buffers=1GB            # PostgreSQL's own page cache; holds the ~100 MB readings table, so timings are warm-cache
       - -c
-      - effective_cache_size=3GB
+      - effective_cache_size=3GB      # planner's guess of how much the OS also caches; affects only cost estimates
       - -c
-      - work_mem=32MB
+      - work_mem=32MB                 # memory per sort/hash step, so the GROUP BY and sorts in Q2 and billing stay in memory
       - -c
-      - maintenance_work_mem=256MB
+      - maintenance_work_mem=256MB    # memory for CREATE INDEX and VACUUM, so building each index is quick
       - -c
-      - random_page_cost=1.1
+      - random_page_cost=1.1          # SSD storage: a random page read costs about the same as a sequential one (default 4.0
+      #                                 assumes spinning disks). It makes index scans cheaper in the planner's cost model.
       - -c
-      - max_wal_size=512MB
+      - max_wal_size=512MB            # fewer checkpoints during the bulk loads
       - -c
-      - min_wal_size=80MB
+      - min_wal_size=80MB             # (this is the default; listed next to max_wal_size for clarity)
       - -c
-      - jit=off
+      - jit=off                       # no just-in-time compilation: steadier timings for short queries
       - -c
-      - track_io_timing=on
+      - track_io_timing=on            # plans can show time spent reading from disk
       - -c
-      - max_connections=60
+      - max_connections=60            # plenty for the scripts and tests (default 100), saves memory
       - -c
-      - deadlock_timeout=200ms
+      - deadlock_timeout=200ms        # check for a deadlock after 200 ms (default 1 s), so scenario S4 is detected quickly
       - -c
-      - log_lock_waits=on
+      - log_lock_waits=on             # lock waits longer than deadlock_timeout are written to the server log
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U meter -d meterdb"]
       interval: 2s

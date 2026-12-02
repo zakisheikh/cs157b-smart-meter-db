@@ -1,0 +1,16 @@
+query,variant,median_ms,buffers,index_mb,build_s,plan_top
+q1_meter_month,no_index,11.212,7860,0.0,0.0,Gather Merge
+q2_day_load,no_index,11.553,7860,0.0,0.0,Finalize GroupAggregate
+q3_half_hour,no_index,11.016,7744,0.0,0.0,Gather
+q1_meter_month,btree_meter_time,0.203,666,31.438,0.23,Index Scan using ix on reading_flat
+q2_day_load,btree_meter_time,11.422,7843,31.438,0.23,Finalize GroupAggregate
+q3_half_hour,btree_meter_time,5.262,4005,31.438,0.23,Index Scan using ix on reading_flat
+q1_meter_month,btree_time,3.199,734,6.891,0.08,Index Scan using ix on reading_flat
+q2_day_load,btree_time,0.257,27,6.891,0.08,GroupAggregate
+q3_half_hour,btree_time,0.009,4,6.891,0.08,Index Scan using ix on reading_flat
+q1_meter_month,btree_covering,0.066,12,40.422,0.26,Index Only Scan using ix on reading_flat
+q2_day_load,btree_covering,11.48,7843,40.422,0.26,Finalize GroupAggregate
+q3_half_hour,btree_covering,5.473,5149,40.422,0.26,Index Only Scan using ix on reading_flat
+q1_meter_month,hash_time,12.424,7843,34.586,0.53,Gather Merge
+q2_day_load,hash_time,12.363,7843,34.586,0.53,Finalize GroupAggregate
+q3_half_hour,hash_time,0.006,2,34.586,0.53,Index Scan using ix on reading_flat

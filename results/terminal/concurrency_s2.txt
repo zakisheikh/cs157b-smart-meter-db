@@ -1,0 +1,4 @@
+$ .venv/bin/python -m src.concurrency --only S2
+S2 READ COMMITTED   {'ingest': 'committed', 'billing': 'committed'}, retried=None, invoice kWh=293.886, readings kWh=296.886, rebill requests=0 -> ANOMALY: late reading lost
+S2 REPEATABLE READ  {'ingest': 'committed', 'billing': 'committed'}, retried=None, invoice kWh=293.886, readings kWh=296.886, rebill requests=0 -> ANOMALY: late reading lost
+S2 SERIALIZABLE     {'ingest': 'committed', 'billing': 'aborted 40001'}, retried=billing, invoice kWh=296.886, readings kWh=296.886, rebill requests=0 -> correct

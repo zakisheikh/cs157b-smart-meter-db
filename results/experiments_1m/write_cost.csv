@@ -1,0 +1,6 @@
+variant,rows,median_s,rows_per_s,index_mb
+no_index,200000,0.06,3311912,0.0
+btree_meter_time,200000,0.172,1166178,6.32
+btree_time,200000,0.125,1603765,1.398
+btree_covering,200000,0.185,1081078,13.586
+hash_time,200000,0.168,1191366,7.539

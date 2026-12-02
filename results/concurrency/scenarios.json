@@ -34,41 +34,6 @@
       "late_reading_lost": false
     }
   },
-  "S2B_correction_after_request": {
-    "READ COMMITTED": {
-      "outcome": {
-        "I2_correction": "committed",
-        "billing": "committed"
-      },
-      "retried": null,
-      "invoice_kwh": 295.886,
-      "readings_kwh": 295.886,
-      "rebill_requests": 0,
-      "correction_lost": false
-    },
-    "REPEATABLE READ": {
-      "outcome": {
-        "I2_correction": "committed",
-        "billing": "aborted 40001"
-      },
-      "retried": "billing",
-      "invoice_kwh": 295.886,
-      "readings_kwh": 295.886,
-      "rebill_requests": 0,
-      "correction_lost": false
-    },
-    "SERIALIZABLE": {
-      "outcome": {
-        "I2_correction": "committed",
-        "billing": "aborted 40001"
-      },
-      "retried": "billing",
-      "invoice_kwh": 295.886,
-      "readings_kwh": 295.886,
-      "rebill_requests": 0,
-      "correction_lost": false
-    }
-  },
   "S4_deadlock": [
     {
       "variant": "opposite_order",
@@ -82,16 +47,16 @@
       "variant": "opposite_order",
       "level": "REPEATABLE READ",
       "outcome": {
-        "T1": "aborted 40P01",
-        "T2": "committed"
+        "T1": "committed",
+        "T2": "aborted 40P01"
       }
     },
     {
       "variant": "opposite_order",
       "level": "SERIALIZABLE",
       "outcome": {
-        "T1": "aborted 40P01",
-        "T2": "committed"
+        "T1": "committed",
+        "T2": "aborted 40P01"
       }
     },
     {
@@ -121,7 +86,7 @@
   ],
   "S6_lost_update": [
     {
-      "variant": "naive_read_then_write",
+      "case": "naive",
       "level": "READ COMMITTED",
       "outcome": {
         "T1": "committed",
@@ -132,7 +97,7 @@
       "lost_update": true
     },
     {
-      "variant": "naive_read_then_write",
+      "case": "naive",
       "level": "REPEATABLE READ",
       "outcome": {
         "T1": "committed",
@@ -143,7 +108,7 @@
       "lost_update": false
     },
     {
-      "variant": "naive_read_then_write",
+      "case": "naive",
       "level": "SERIALIZABLE",
       "outcome": {
         "T1": "committed",
@@ -154,13 +119,9 @@
       "lost_update": false
     },
     {
-      "variant": "two_halves",
+      "case": "record_payment_two_halves",
       "level": "READ COMMITTED",
-      "invoice_total": 112.09,
-      "amounts": [
-        56.04,
-        56.05
-      ],
+      "invoice_total": 112.41,
       "t2_waited": true,
       "outcome": {
         "T1": "committed",
@@ -168,110 +129,40 @@
       },
       "retried": null,
       "final_status": "paid",
-      "paid": 112.09,
+      "paid": 112.41,
       "balance": 0.0,
       "anomaly": false
     },
     {
-      "variant": "two_halves",
+      "case": "record_payment_two_halves",
       "level": "REPEATABLE READ",
-      "invoice_total": 112.09,
-      "amounts": [
-        56.04,
-        56.05
-      ],
+      "invoice_total": 112.41,
       "t2_waited": true,
       "outcome": {
         "T1": "committed",
         "T2": "aborted 40001"
       },
-      "retried": "T2 retried: committed",
+      "retried": "T2",
       "final_status": "paid",
-      "paid": 112.09,
+      "paid": 112.41,
       "balance": 0.0,
       "anomaly": false
     },
     {
-      "variant": "two_halves",
+      "case": "record_payment_two_halves",
       "level": "SERIALIZABLE",
-      "invoice_total": 112.09,
-      "amounts": [
-        56.04,
-        56.05
-      ],
+      "invoice_total": 112.41,
       "t2_waited": true,
       "outcome": {
         "T1": "committed",
         "T2": "aborted 40001"
       },
-      "retried": "T2 retried: committed",
+      "retried": "T2",
       "final_status": "paid",
-      "paid": 112.09,
+      "paid": 112.41,
       "balance": 0.0,
       "anomaly": false
-    },
-    {
-      "variant": "two_full_payments",
-      "level": "READ COMMITTED",
-      "invoice_total": 112.09,
-      "amounts": [
-        112.09,
-        112.09
-      ],
-      "t2_waited": true,
-      "outcome": {
-        "T1": "committed",
-        "T2": "refused: invoice 676 is paid, not open for payment"
-      },
-      "retried": null,
-      "final_status": "paid",
-      "paid": 112.09,
-      "balance": 0.0,
-      "anomaly": false
-    },
-    {
-      "variant": "two_full_payments",
-      "level": "REPEATABLE READ",
-      "invoice_total": 112.09,
-      "amounts": [
-        112.09,
-        112.09
-      ],
-      "t2_waited": true,
-      "outcome": {
-        "T1": "committed",
-        "T2": "aborted 40001"
-      },
-      "retried": "T2 retried: refused: invoice 677 is paid, not open for payment",
-      "final_status": "paid",
-      "paid": 112.09,
-      "balance": 0.0,
-      "anomaly": false
-    },
-    {
-      "variant": "two_full_payments",
-      "level": "SERIALIZABLE",
-      "invoice_total": 112.09,
-      "amounts": [
-        112.09,
-        112.09
-      ],
-      "t2_waited": true,
-      "outcome": {
-        "T1": "committed",
-        "T2": "aborted 40001"
-      },
-      "retried": "T2 retried: refused: invoice 678 is paid, not open for payment",
-      "final_status": "paid",
-      "paid": 112.09,
-      "balance": 0.0,
-      "anomaly": false
-    },
-    {
-      "variant": "overpay",
-      "outcome": "refused: payment 122.09 is more than the open balance 112.09 of invoice 679",
-      "final_status": "issued",
-      "balance": 112.09
     }
-  ]
+  ],
+  "readings_in_database": 1042803
 }

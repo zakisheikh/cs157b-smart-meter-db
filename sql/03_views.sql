@@ -1,9 +1,7 @@
 -- 03_views.sql
--- Views the application and reports read from.
+-- Views the application reads from.
 --   v_customer_meter  who owns which meter, where, and on which tariff
 --   v_invoice_total   invoice money totals derived from invoice lines and payments
---   v_daily_usage     daily kWh per meter computed from raw readings (always current)
---   mv_daily_usage    the same rollup stored as a materialized view (fast, refreshed after loads)
 --   v_pending_rebill  open rebill requests and what has to happen to each one
 
 CREATE VIEW v_customer_meter AS
@@ -33,20 +31,6 @@ FROM invoice i
 JOIN premise p     ON p.premise_id = i.premise_id
 LEFT JOIN lines l  ON l.invoice_id = i.invoice_id
 LEFT JOIN paid pd  ON pd.invoice_id = i.invoice_id;
-
-CREATE VIEW v_daily_usage AS
-SELECT meter_id, (read_at AT TIME ZONE 'UTC')::date AS day,
-       sum(kwh) AS kwh, count(*) AS readings, count(*) FILTER (WHERE quality = 'E') AS estimated
-FROM meter_reading
-GROUP BY meter_id, (read_at AT TIME ZONE 'UTC')::date;
-
-CREATE MATERIALIZED VIEW mv_daily_usage AS
-SELECT * FROM v_daily_usage
-WITH NO DATA;
-
--- The unique index allows REFRESH MATERIALIZED VIEW CONCURRENTLY.
-CREATE UNIQUE INDEX mv_daily_usage_pk ON mv_daily_usage (meter_id, day);
-CREATE INDEX mv_daily_usage_day_idx ON mv_daily_usage (day);
 
 -- A rebill request on an 'issued' invoice is cleared by the next billing run, which rebuilds
 -- the invoice. One on a 'paid' invoice is not: paid invoices are never rewritten, so the

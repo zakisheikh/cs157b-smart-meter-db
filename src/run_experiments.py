@@ -1,53 +1,49 @@
-"""Runs the indexing, partitioning and query experiments from an empty schema.
+"""Runs the indexing and partitioning experiments from an empty database.
 
-    python -m src.run_experiments --label my_run_1m            (60 meters x 365 days, about 1M readings)
+    python -m src.run_experiments --label my_run
 
-Steps: rebuild the schema, load the synthetic data (timed), bill and pay January to
-November, then src.bench_indexes and src.bench_queries. Results go to results/<label>/.
-Use a new label so the saved results in results/synthetic_1m/ are not overwritten.
+Steps: rebuild the schema, generate and load 60 meters x 365 days of readings (timed),
+VACUUM ANALYZE, then src/bench_indexes.py and src/bench_partitions.py. Everything goes to
+results/<label>/ (use a new label so saved results are not overwritten). This replaces
+the application data, so run `meterctl init` etc. again afterwards.
 """
 
 import argparse
-import subprocess
-import sys
+import json
 import time
 
-from . import generator
-from .bench_common import out_dir, total_mb, write_json
-from .db import REPO, connect, reset_schema, scalar, wait_for_db
-
-
-def step(*args):
-    print(f"$ python -m {' '.join(args)}", flush=True)
-    subprocess.run([sys.executable, "-m", *args], check=True, cwd=REPO)
+from . import bench_indexes, bench_partitions, generator
+from .bench_common import mb, pick_params
+from .db import RESULTS, connect, reset_schema, scalar
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--label", required=True)
-    ap.add_argument("--meters", type=int, default=60)
     args = ap.parse_args()
+    folder = RESULTS / args.label
+    folder.mkdir(parents=True, exist_ok=True)
 
-    wait_for_db()
     reset_schema()
     t0 = time.perf_counter()
     with connect(autocommit=False) as conn:
-        loaded, _ = generator.generate(conn, args.meters, holdout_month=None)   # nothing held back
+        loaded, _ = generator.generate(conn, 60, holdout_month=None)   # nothing held back
         conn.commit()
     load_s = time.perf_counter() - t0
+
     with connect() as conn:
         conn.execute("VACUUM ANALYZE")
-        conn.execute("REFRESH MATERIALIZED VIEW mv_daily_usage")
-        info = {"dataset": "synthetic", "meters": args.meters, "readings": loaded,
-                "load_seconds": round(load_s, 2), "load_rows_per_s": round(loaded / load_s),
-                "meter_reading_total_mb": total_mb(conn, "meter_reading"),
-                "database_mb": round(scalar(conn, "SELECT pg_database_size(current_database())") / 1048576, 1)}
-    write_json(out_dir(args.label) / "load.json", info)
-    print(info, flush=True)
-
-    step("src.meterctl", "seed-billing", "--through", "2025-11")
-    step("src.bench_indexes", "--label", args.label)
-    step("src.bench_queries", "--label", args.label)
+        params = pick_params(conn)
+        setup = {"server_version": scalar(conn, "SHOW server_version"), "meters": 60, "readings": loaded,
+                 "load_seconds": round(load_s, 2), "load_rows_per_s": round(loaded / load_s),
+                 "meter_reading_mb": mb(conn, "SELECT sum(pg_total_relation_size(inhrelid)) FROM pg_inherits "
+                                              "WHERE inhparent = 'meter_reading'::regclass"),
+                 "query_params": params}
+        print(setup, flush=True)
+        setup["flat_copy_mb"] = bench_indexes.run(conn, folder, params)
+        bench_partitions.run(conn, folder, params)
+    (folder / "setup.json").write_text(json.dumps(setup, indent=2) + "\n")
+    print(f"results written to results/{args.label}/")
 
 
 if __name__ == "__main__":

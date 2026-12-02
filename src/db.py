@@ -20,8 +20,8 @@ SCHEMA_FILES = ["01_schema.sql", "02_functions.sql", "03_views.sql", "04_referen
 RETRYABLE = (errors.SerializationFailure, errors.DeadlockDetected)
 
 
-def connect(autocommit=True, **kwargs):
-    return psycopg.connect(DSN, autocommit=autocommit, **kwargs)
+def connect(autocommit=True):
+    return psycopg.connect(DSN, autocommit=autocommit)
 
 
 def in_transaction(conn, fn, isolation=IsolationLevel.SERIALIZABLE, tries=10):
@@ -42,19 +42,6 @@ def in_transaction(conn, fn, isolation=IsolationLevel.SERIALIZABLE, tries=10):
             if attempt == tries:
                 raise
             time.sleep(random.uniform(0, 0.002 * attempt))   # short random back-off
-
-
-def wait_for_db(timeout=60):
-    deadline = time.time() + timeout
-    while True:
-        try:
-            with connect() as conn:
-                conn.execute("SELECT 1")
-                return
-        except psycopg.OperationalError:
-            if time.time() > deadline:
-                raise
-            time.sleep(1)
 
 
 def reset_schema():

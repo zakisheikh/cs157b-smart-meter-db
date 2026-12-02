@@ -1,12 +1,15 @@
 $ .venv/bin/python -m src.meterctl bill --month 2025-06
-billing run 6 for 2025-06-01..2025-07-01: done, 60 invoices in 0.13s
+billing run 6 for 2025-06-01..2025-07-01: done, 60 invoices in 0.11s
 billed 18,590.8 kWh, $7,070.74
+
 $ .venv/bin/python -m src.meterctl ingest data/generated/late_readings_2025-06.csv
-ingested 1,703 readings in 0.71s (2,401/s): 1703 new, 0 corrected, 0 retries
+ingested 1,703 readings in 0.92s (1,853/s): 1703 new, 0 corrected, 0 retries
 rebill requests +1703, usage alerts +2
+
 $ .venv/bin/python -m src.meterctl bill --month 2025-06
 billing run 7 for 2025-06-01..2025-07-01: done, 60 invoices in 0.11s
 billed 18,974.9 kWh, $7,197.08
+
 $ .venv/bin/python -m src.meterctl usage --customer 2 --month 2025-06 | sed -n '1p;23,40p'
 Chen Nguyen | 9809 Bascom Ave, Mountain View | tariff TOU3 | meter SM-000007
   2025-06-22    6.98 kWh  #################################  (1 missing, 0 est.)

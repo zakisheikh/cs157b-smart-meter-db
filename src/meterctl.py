@@ -7,7 +7,7 @@
     python -m src.meterctl ingest FILE.csv                   late readings, one transaction each
     python -m src.meterctl usage --customer 2 --month 2025-06   daily usage + invoice
     python -m src.meterctl pay --invoice 307 --amount 20     record a payment
-    python -m src.meterctl refresh | stats
+    python -m src.meterctl stats                             row counts and sizes
 """
 
 import argparse
@@ -20,10 +20,9 @@ from pathlib import Path
 import psycopg
 
 from . import generator
-from .db import REPO, RETRYABLE, connect, in_transaction, reset_schema, wait_for_db
+from .db import REPO, connect, in_transaction, reset_schema
 
 GENERATED = REPO / "data" / "generated"
-TRIES = 10       # attempts per transaction for ingest and bill (1 try + up to 9 retries)
 
 
 def month_bounds(text):
@@ -40,30 +39,26 @@ def read_csv_rows(path):
 
 
 def cmd_init(args):
-    wait_for_db()
     reset_schema()
     print("schema created")
 
 
 def cmd_generate(args):
     GENERATED.mkdir(parents=True, exist_ok=True)
-    holdout = GENERATED / f"late_readings_{args.holdout_month}.csv"
+    holdout = GENERATED / "late_readings_2025-06.csv"
     t0 = time.perf_counter()
     with connect(autocommit=False) as conn:
-        loaded, held = generator.generate(conn, args.meters, days=args.days, seed=args.seed,
-                                          holdout_month=args.holdout_month, holdout_csv=holdout)
+        loaded, held = generator.generate(conn, args.meters, holdout_month="2025-06", holdout_csv=holdout)
         conn.commit()
     with connect() as conn:
         conn.execute("VACUUM ANALYZE")
-        conn.execute("REFRESH MATERIALIZED VIEW mv_daily_usage")
     print(f"loaded {loaded:,} readings for {args.meters} meters in {time.perf_counter() - t0:.1f}s")
-    print(f"held back {held:,} late readings for {args.holdout_month} -> {holdout.relative_to(REPO)}")
+    print(f"held back {held:,} late readings for 2025-06 -> {holdout.relative_to(REPO)}")
 
 
 def cmd_ingest(args):
     """Each reading is its own SERIALIZABLE transaction, retried on conflict, so a late
     reading cannot slip past a billing run that is running at the same time (scenario S2).
-    If a reading fails all 10 attempts, ingest stops there; earlier readings stay committed.
     Running the same file again is safe because ingest_reading is an upsert."""
     counts = {"inserted": 0, "updated": 0}
     retries = 0
@@ -73,17 +68,10 @@ def cmd_ingest(args):
         before = conn.execute(count_sql).fetchone()
         meters = dict(conn.execute("SELECT serial_no, meter_id FROM meter").fetchall())
         conn.commit()
-        for row_no, (serial, read_at, kwh, quality) in enumerate(read_csv_rows(args.file), start=1):
-            if serial not in meters:
-                raise SystemExit(f"ingest stopped at data row {row_no}: unknown meter serial {serial!r}. "
-                                 f"{sum(counts.values()):,} readings before this row were committed.")
-            try:
-                result, r = in_transaction(conn, lambda c: c.execute(
-                    "SELECT ingest_reading(%s::int, %s::timestamptz, %s::numeric, %s::char)",
-                    (meters[serial], read_at, kwh, quality)).fetchone()[0], tries=TRIES)
-            except RETRYABLE as e:
-                raise SystemExit(f"ingest stopped at data row {row_no}: {e.sqlstate} on all {TRIES} attempts. "
-                                 f"{sum(counts.values()):,} readings before this row were committed and stay.")
+        for serial, read_at, kwh, quality in read_csv_rows(args.file):
+            result, r = in_transaction(conn, lambda c: c.execute(
+                "SELECT ingest_reading(%s::int, %s::timestamptz, %s::numeric, %s::char)",
+                (meters[serial], read_at, kwh, quality)).fetchone()[0])
             counts[result] += 1
             retries += r
         after = conn.execute(count_sql).fetchone()
@@ -100,12 +88,8 @@ def cmd_bill(args):
     start, end = month_bounds(args.month)
     with connect(autocommit=False) as conn:
         t0 = time.perf_counter()
-        try:
-            run, _ = in_transaction(conn, lambda c: c.execute(
-                "SELECT run_billing(%s, %s)", (start, end)).fetchone()[0], tries=TRIES)
-        except RETRYABLE as e:
-            raise SystemExit(f"billing {start}..{end} failed on all {TRIES} attempts ({e.sqlstate}); "
-                             "nothing was billed. Run it again when no readings are being ingested.")
+        run, _ = in_transaction(conn, lambda c: c.execute(
+            "SELECT run_billing(%s, %s)", (start, end)).fetchone()[0])
         secs = time.perf_counter() - t0
         status, n = conn.execute("SELECT status, invoices FROM billing_run WHERE run_id = %s",
                                  (run,)).fetchone()
@@ -119,7 +103,7 @@ def cmd_bill(args):
 
 # Daily usage of one meter for one month. A plain range on read_at (not a function of it),
 # so PostgreSQL reads only that month's partition and uses the (meter_id, read_at) primary
-# key. Same idea as rewrite QO1 in sql/queries/query_optimization.sql.
+# key (see QO1 in sql/queries/partition_experiment.sql).
 DAILY_USAGE = """
     SELECT (read_at AT TIME ZONE 'UTC')::date AS day, sum(kwh) AS kwh, count(*) AS readings,
            count(*) FILTER (WHERE quality = 'E') AS estimated
@@ -175,7 +159,7 @@ def cmd_pay(args):
                          (args.invoice, args.amount, args.method))
         except psycopg.errors.RaiseException as e:
             print(f"payment rejected: {e.diag.message_primary}")
-            return
+            raise SystemExit(1)              # a refused payment is an error for scripts that call meterctl
         status, bal = conn.execute("SELECT status, balance FROM v_invoice_total WHERE invoice_id = %s",
                                    (args.invoice,)).fetchone()
     print(f"payment recorded; invoice {args.invoice} is {status}, balance ${bal:.2f}")
@@ -201,17 +185,10 @@ def cmd_seed_billing(args):
         print(f"{total} invoices, {paid} paid")
 
 
-def cmd_refresh(args):
-    with connect() as conn:
-        t0 = time.perf_counter()
-        conn.execute("REFRESH MATERIALIZED VIEW CONCURRENTLY mv_daily_usage")
-        print(f"mv_daily_usage refreshed in {time.perf_counter() - t0:.2f}s")
-
-
 def cmd_stats(args):
     with connect() as conn:
         for table in ["customer", "premise", "meter", "meter_reading", "billing_run", "invoice",
-                      "invoice_line", "payment", "usage_alert", "rebill_request", "mv_daily_usage"]:
+                      "invoice_line", "payment", "usage_alert", "rebill_request"]:
             n = conn.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
             size = conn.execute("SELECT pg_size_pretty(sum(pg_total_relation_size(c.oid))) FROM pg_class c "
                                 "WHERE c.oid = %s::regclass OR c.oid IN (SELECT inhrelid FROM pg_inherits "
@@ -225,9 +202,6 @@ def main():
     sub.add_parser("init").set_defaults(fn=cmd_init)
     g = sub.add_parser("generate")
     g.add_argument("--meters", type=int, default=60)
-    g.add_argument("--days", type=int, default=365)
-    g.add_argument("--seed", type=int, default=157)
-    g.add_argument("--holdout-month", default="2025-06")
     g.set_defaults(fn=cmd_generate)
     s = sub.add_parser("seed-billing")
     s.add_argument("--through", default="2025-05")
@@ -247,7 +221,6 @@ def main():
     p.add_argument("--amount", type=float, required=True)
     p.add_argument("--method", default="card", choices=["card", "bank", "cash"])
     p.set_defaults(fn=cmd_pay)
-    sub.add_parser("refresh").set_defaults(fn=cmd_refresh)
     sub.add_parser("stats").set_defaults(fn=cmd_stats)
     args = ap.parse_args()
     args.fn(args)
