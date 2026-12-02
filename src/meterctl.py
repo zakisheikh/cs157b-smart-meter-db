@@ -40,12 +40,13 @@ def read_csv_rows(path):
 
 def cmd_init(args):
     reset_schema()
-    print("schema created")
+    print("schema dropped and recreated (all earlier data erased)")
 
 
 def cmd_generate(args):
     GENERATED.mkdir(parents=True, exist_ok=True)
     holdout = GENERATED / "late_readings_2025-06.csv"
+    require_empty_database()
     t0 = time.perf_counter()
     with connect(autocommit=False) as conn:
         loaded, held = generator.generate(conn, args.meters, holdout_month="2025-06", holdout_csv=holdout)
@@ -60,6 +61,7 @@ def cmd_ingest(args):
     """Each reading is its own SERIALIZABLE transaction, retried on conflict, so a late
     reading cannot slip past a billing run that is running at the same time (scenario S2).
     Running the same file again is safe because ingest_reading is an upsert."""
+    require_file(args.file)
     counts = {"inserted": 0, "updated": 0}
     retries = 0
     t0 = time.perf_counter()
@@ -84,7 +86,7 @@ def cmd_ingest(args):
 
 
 def cmd_bill(args):
-    """The whole month is one SERIALIZABLE transaction (retried up to 10 times)."""
+    """The whole month is one SERIALIZABLE transaction (up to 10 attempts in all)."""
     start, end = month_bounds(args.month)
     with connect(autocommit=False) as conn:
         t0 = time.perf_counter()
@@ -99,6 +101,8 @@ def cmd_bill(args):
     print(f"billing run {run} for {start}..{end}: {status}, {n} invoices in {secs:.2f}s")
     if total is not None:
         print(f"billed {kwh:,.1f} kWh, ${total:,.2f}")
+        if not kwh:
+            print(f"warning: no readings for {args.month}; only standing charges were billed")
 
 
 # Daily usage of one meter for one month. A plain range on read_at (not a function of it),
@@ -127,8 +131,8 @@ def cmd_usage(args):
             "SELECT full_name, address_line, city, tariff_code, meter_id, serial_no "
             "FROM v_customer_meter WHERE customer_id = %s ORDER BY premise_id", (args.customer,)).fetchall()
         if not rows:
-            print("no such customer")
-            return
+            print(f"no such customer: {args.customer}")
+            raise SystemExit(1)
         for name, addr, city, tariff, meter_id, serial in rows:
             print(f"{name} | {addr}, {city} | tariff {tariff} | meter {serial}")
             days = daily_usage(conn, meter_id, start, end)
@@ -153,6 +157,9 @@ def cmd_usage(args):
 
 
 def cmd_pay(args):
+    if not round(args.amount, 2) > 0:              # 0.001 rounds to 0.00 cents; also catches nan
+        print("payment rejected: amount must be greater than 0")
+        raise SystemExit(1)
     with connect() as conn:
         try:
             conn.execute("CALL record_payment(%s::bigint, %s::numeric, %s::text)",
@@ -196,34 +203,65 @@ def cmd_stats(args):
             print(f"{table:16s} {n:>12,} rows  {size}")
 
 
+def month_arg(text):
+    """argparse type for --month / --through: 'YYYY-MM' with a real month."""
+    try:
+        month_bounds(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"month must be YYYY-MM, for example 2025-06 (got {text!r})")
+    return text
+
+
+def require_file(path):
+    if not Path(path).is_file():
+        print(f"file not found: {path}")
+        raise SystemExit(1)
+
+
+def require_empty_database():
+    """generate adds customers and readings; on a database that already has them it would fail."""
+    with connect() as conn:
+        if conn.execute("SELECT count(*) FROM customer").fetchone()[0]:
+            print("the database already has data; run `python -m src.meterctl init` first (it erases everything)")
+            raise SystemExit(1)
+
+
 def main():
     ap = argparse.ArgumentParser(prog="meterctl", description="Smart-meter billing application")
-    sub = ap.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("init").set_defaults(fn=cmd_init)
-    g = sub.add_parser("generate")
+    sub = ap.add_subparsers(dest="cmd", required=True, metavar="command")
+    sub.add_parser("init", help="drop and recreate the schema (erases all data)").set_defaults(fn=cmd_init)
+    g = sub.add_parser("generate", help="create customers and a year of readings (after init)")
     g.add_argument("--meters", type=int, default=60)
     g.set_defaults(fn=cmd_generate)
-    s = sub.add_parser("seed-billing")
-    s.add_argument("--through", default="2025-05")
+    s = sub.add_parser("seed-billing", help="bill January to --through and pay about 85%% of invoices")
+    s.add_argument("--through", type=month_arg, default="2025-05")
     s.set_defaults(fn=cmd_seed_billing)
-    b = sub.add_parser("bill")
-    b.add_argument("--month", required=True)
+    b = sub.add_parser("bill", help="billing run for one month (re-running it rebuilds unpaid invoices)")
+    b.add_argument("--month", type=month_arg, required=True)
     b.set_defaults(fn=cmd_bill)
-    i = sub.add_parser("ingest")
+    i = sub.add_parser("ingest", help="load (late) readings from a CSV file")
     i.add_argument("file", type=Path)
     i.set_defaults(fn=cmd_ingest)
-    u = sub.add_parser("usage")
+    u = sub.add_parser("usage", help="one customer's daily usage and invoice for a month")
     u.add_argument("--customer", type=int, required=True)
-    u.add_argument("--month", required=True)
+    u.add_argument("--month", type=month_arg, required=True)
     u.set_defaults(fn=cmd_usage)
-    p = sub.add_parser("pay")
+    p = sub.add_parser("pay", help="record a payment on an invoice")
     p.add_argument("--invoice", type=int, required=True)
     p.add_argument("--amount", type=float, required=True)
     p.add_argument("--method", default="card", choices=["card", "bank", "cash"])
     p.set_defaults(fn=cmd_pay)
-    sub.add_parser("stats").set_defaults(fn=cmd_stats)
+    sub.add_parser("stats", help="row counts and sizes").set_defaults(fn=cmd_stats)
     args = ap.parse_args()
-    args.fn(args)
+    try:
+        args.fn(args)
+    except psycopg.OperationalError as e:
+        print(f"cannot reach the database ({str(e).splitlines()[0] if str(e) else 'connection failed'}); "
+              "start it with: docker compose up -d --wait")
+        raise SystemExit(1)
+    except psycopg.errors.UndefinedTable:
+        print("the schema is missing; run: python -m src.meterctl init")
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

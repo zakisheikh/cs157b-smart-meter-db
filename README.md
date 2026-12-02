@@ -35,7 +35,7 @@ The report is `report/report.pdf`; the measured results are in `results/`.
 
 * Docker Desktop with Docker Compose. The database is the image `postgres:16.6-alpine`.
 * Python 3.12 or newer, with the packages in `requirements.txt` (psycopg 3, numpy,
-  matplotlib, pytest).
+  matplotlib, pytest). Tested with Python 3.14.
 * Tested on macOS (Apple silicon). Linux should work; on Windows use WSL2.
 * About 1.5 GB of free disk (the 3.5M-reading scaling step is the largest).
 * Optional: Google Chrome (to rebuild `report/report.pdf`) and Graphviz `dot` (to redraw
@@ -45,13 +45,13 @@ The report is `report/report.pdf`; the measured results are in `results/`.
 
 ```bash
 git clone https://github.com/zakisheikh/cs157b-smart-meter-db && cd cs157b-smart-meter-db
-docker compose up -d --wait               # PostgreSQL 16 on localhost:5433, user/password meter/meter
+docker compose up -d --wait               # PostgreSQL 16 on localhost:5433, user/password meter/meter (first run downloads the image)
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
-.venv/bin/python -m pytest -q             # 24 tests
+.venv/bin/python -m pytest -q             # 25 tests
 ```
 
-Four tests need no database. The other 20 test the schema, the SQL functions and the
+Five tests need no database. The other 20 test the schema, the SQL functions and the
 partitioning against the running server; they build everything in a throwaway schema that is
 rolled back, and they are skipped if the server is not reachable.
 
@@ -62,15 +62,19 @@ rolled back, and they are skipped if the server is not reachable.
 
 ## How to run the application
 
+**`init` erases the database** (it drops and recreates the schema). So do `src.run_experiments`
+and `src.scaling` below. After any of them, run `init`, `generate` and `seed-billing` again to get
+the application data back. `meterctl --help` lists the commands.
+
 ```bash
-.venv/bin/python -m src.meterctl init                     # tables, functions, views, reference data
+.venv/bin/python -m src.meterctl init                     # ERASES everything; tables, functions, views, reference data
 .venv/bin/python -m src.meterctl generate --meters 60     # 60 homes x 365 days of half-hourly readings
 .venv/bin/python -m src.meterctl seed-billing             # bill January-May, pay about 85% of invoices
 .venv/bin/python -m src.meterctl bill --month 2025-06     # billing run for June
 .venv/bin/python -m src.meterctl ingest data/generated/late_readings_2025-06.csv   # late June readings
 .venv/bin/python -m src.meterctl bill --month 2025-06     # the re-bill picks them up
 .venv/bin/python -m src.meterctl usage --customer 2 --month 2025-06   # daily usage + invoice
-.venv/bin/python -m src.meterctl pay --invoice 307 --amount 20        # a payment on that invoice
+.venv/bin/python -m src.meterctl pay --invoice 307 --amount 20        # use the invoice id shown at the end of the usage output
 .venv/bin/python -m src.meterctl stats                    # row counts and sizes
 ```
 
@@ -78,21 +82,48 @@ rolled back, and they are skipped if the server is not reachable.
 `data/generated/late_readings_2025-06.csv`. Expected output is in
 `results/terminal/meterctl_usage.txt` (first bill: 60 invoices, 18,590.8 kWh, $7,070.74;
 after the late readings: 18,974.9 kWh, $7,197.08). To repeat it, run `init`, `generate` and
-`seed-billing` again.
+`seed-billing` again (`generate` refuses to run on a database that already has data).
 
 `ingest` runs each reading as its own SERIALIZABLE transaction and `bill` runs the whole
 month as one SERIALIZABLE transaction; on a serialization failure or deadlock each is rolled
 back and run again, up to 10 attempts in all (`in_transaction` in `src/db.py`). Scenarios S2 and
-S4 show why. `pay` refuses a payment larger than the open balance (and exits with status 1).
+S4 show why. `pay` refuses a payment larger than the open balance or not above 0 (and exits
+with status 1). A bad `--month`, a missing CSV file, an unknown customer or a stopped database
+give a one-line message and a non-zero exit status.
+
+### What the output means
+
+* `billing run 6`: every `bill` (and each month of `seed-billing`, runs 1 to 5) is one billing
+  run with its own number. Running `bill` again for the same month is the re-bill: it rebuilds
+  the month's unpaid invoices with any late readings, so it shows up as a new run (7).
+* `rebill requests +1703`: each late reading for a month that already has an invoice leaves a
+  re-bill request ("this invoice is missing a reading"). The next `bill` for that month includes
+  the reading and deletes the request, which is why `stats` then shows `rebill_request 0 rows`.
+* `usage alerts +2`: a reading above a home's alert threshold (table `alert_rule`) is recorded
+  in `usage_alert`.
+* `(1 missing, 0 est.)` in `usage`: that day has 47 of its 48 half-hour readings (the generator
+  leaves a few gaps on purpose, so this stays after the late readings arrive), and none is marked
+  estimated (`quality = 'E'`).
+* `invoice 307 ... [issued]`: invoice ids are given out in the order invoices are created, so
+  they depend on the steps you ran; an invoice is `issued` until it is fully paid, then `paid`.
+* `Buffers: shared hit=657 read=9` in `src.demo_index`: pages of 8 KB found in memory (hit) and
+  read from disk (read). The time printed inside a plan is one run with per-step timing switched
+  on, which adds overhead; the last line, a median of 5 runs without it, is the number to compare.
+* `1,042,803` vs `1,044,506` readings: `generate` holds back the 1,703 late June readings, so the
+  application database starts 1,703 short of the full year that the experiments load.
 
 ## How to run the experiments
+
+`src.scaling` and `src.run_experiments` **erase the database** (they rebuild it), and each takes
+several minutes on a laptop (not timed exactly; the 200-meter scaling step is the longest and needs
+the free disk space above). The concurrency scenarios and the two demos take a few seconds each.
 
 ```bash
 # Scalability: Q1 at 20, 60 and 200 meters (rebuilds the database for each size, empties it at the end).
 # --out writes to a new file; without it the saved results/scaling/q1_scaling.csv is replaced.
 .venv/bin/python -m src.scaling --out /tmp/q1_scaling_check.csv   # compare with results/scaling/q1_scaling.csv
 
-# Indexing and partitioning (rebuilds the database with all 1,044,506 readings)
+# Indexing and partitioning (rebuilds the database with all 1,044,506 readings; writes results/check_1m/)
 .venv/bin/python -m src.run_experiments --label check_1m     # compare with results/experiments_1m/
 .venv/bin/python -m src.plots --label check_1m --scaling /tmp/q1_scaling_check.csv --out /tmp/charts_check   # without --out it replaces results/charts/
 
@@ -100,13 +131,21 @@ S4 show why. `pay` refuses a payment larger than the open balance (and exits wit
 .venv/bin/python -m src.meterctl init
 .venv/bin/python -m src.meterctl generate --meters 60
 .venv/bin/python -m src.meterctl seed-billing
-.venv/bin/python -m src.concurrency --out check_concurrency  # compare with results/concurrency/
+.venv/bin/python -m src.concurrency --out check_concurrency  # writes results/check_concurrency/; compare with results/concurrency/
 .venv/bin/python -m src.concurrency --only S4                # one scenario: the deadlock
 
 # Live demos
 .venv/bin/python -m src.demo_index                 # one query before and after CREATE INDEX
 .venv/bin/python -m src.concurrency --only S2      # the late reading lost under READ COMMITTED
 ```
+
+Reading the concurrency output: `40P01` means PostgreSQL found a deadlock and rolled one
+transaction back; `40001` is a serialization failure, which means "run the transaction again"
+(the application does that automatically). In S4 with the sorted order, `T2 aborted 40001` under
+REPEATABLE READ and SERIALIZABLE is the expected outcome, not a failed fix: there is no deadlock
+(no `40P01`), and the application would simply retry T2. Which transaction the deadlock detector
+picks in the opposite order (T1 or T2) can change from run to run. S2 is the lost late reading,
+S4 the deadlock, S6 the lost update on payments.
 
 | Script | What it does |
 |---|---|
@@ -146,7 +185,7 @@ CONTRIBUTIONS.md       contribution statement
 
 ## Rebuilding the report and diagrams
 
-* `python3 report/build_report.py --url https://github.com/<account>/<repo>` fills
+* `python3 report/build_report.py --url https://github.com/zakisheikh/cs157b-smart-meter-db` fills
   `report/report_template.html` with numbers read from `results/`, writes
   `report/report.html` and prints `report/report.pdf` with headless Google Chrome (set
   `CHROME` if Chrome is not in the default macOS location).
