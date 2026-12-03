@@ -1,0 +1,201 @@
+variant,run,ms
+no index,1,12.338
+no index,2,12.38
+no index,3,11.919
+no index,4,10.892
+no index,5,11.678
+no index,6,11.486
+no index,7,12.233
+no index,8,12.083
+no index,9,12.625
+no index,10,11.712
+no index,11,11.404
+no index,12,12.538
+no index,13,11.994
+no index,14,13.426
+no index,15,12.763
+no index,16,13.474
+no index,17,13.522
+no index,18,13.568
+no index,19,12.283
+no index,20,12.376
+no index,21,13.083
+no index,22,13.794
+no index,23,14.43
+no index,24,14.021
+no index,25,14.587
+no index,26,13.804
+no index,27,13.497
+no index,28,13.366
+no index,29,13.861
+no index,30,13.835
+no index,31,14.045
+no index,32,14.187
+no index,33,13.648
+no index,34,13.483
+no index,35,13.443
+no index,36,13.004
+no index,37,13.883
+no index,38,12.957
+no index,39,13.303
+no index,40,13.463
+B+tree,1,0.438
+B+tree,2,0.428
+B+tree,3,0.365
+B+tree,4,0.162
+B+tree,5,0.157
+B+tree,6,0.456
+B+tree,7,0.207
+B+tree,8,0.223
+B+tree,9,0.278
+B+tree,10,0.183
+B+tree,11,0.175
+B+tree,12,0.166
+B+tree,13,0.451
+B+tree,14,0.487
+B+tree,15,0.467
+B+tree,16,0.477
+B+tree,17,0.377
+B+tree,18,0.518
+B+tree,19,0.476
+B+tree,20,0.214
+B+tree,21,0.464
+B+tree,22,0.523
+B+tree,23,0.252
+B+tree,24,0.173
+B+tree,25,0.469
+B+tree,26,0.197
+B+tree,27,0.484
+B+tree,28,0.468
+B+tree,29,0.418
+B+tree,30,0.201
+B+tree,31,0.226
+B+tree,32,0.179
+B+tree,33,0.178
+B+tree,34,0.185
+B+tree,35,0.46
+B+tree,36,0.219
+B+tree,37,0.171
+B+tree,38,0.589
+B+tree,39,0.463
+B+tree,40,0.434
+covering B+tree,1,0.08
+covering B+tree,2,0.081
+covering B+tree,3,0.082
+covering B+tree,4,0.077
+covering B+tree,5,0.095
+covering B+tree,6,0.073
+covering B+tree,7,0.078
+covering B+tree,8,0.102
+covering B+tree,9,0.078
+covering B+tree,10,0.085
+covering B+tree,11,0.091
+covering B+tree,12,0.083
+covering B+tree,13,0.085
+covering B+tree,14,0.092
+covering B+tree,15,0.082
+covering B+tree,16,0.09
+covering B+tree,17,0.101
+covering B+tree,18,0.087
+covering B+tree,19,0.096
+covering B+tree,20,0.074
+covering B+tree,21,0.091
+covering B+tree,22,0.087
+covering B+tree,23,0.088
+covering B+tree,24,0.093
+covering B+tree,25,0.088
+covering B+tree,26,0.081
+covering B+tree,27,0.085
+covering B+tree,28,0.093
+covering B+tree,29,0.089
+covering B+tree,30,0.081
+covering B+tree,31,0.079
+covering B+tree,32,0.083
+covering B+tree,33,0.082
+covering B+tree,34,0.08
+covering B+tree,35,0.087
+covering B+tree,36,0.079
+covering B+tree,37,0.081
+covering B+tree,38,0.103
+covering B+tree,39,0.075
+covering B+tree,40,0.093
+date_trunc,1,5.893
+date_trunc,2,6.075
+date_trunc,3,6.284
+date_trunc,4,5.761
+date_trunc,5,6.586
+date_trunc,6,6.409
+date_trunc,7,6.658
+date_trunc,8,6.033
+date_trunc,9,6.904
+date_trunc,10,5.519
+date_trunc,11,5.446
+date_trunc,12,5.113
+date_trunc,13,5.049
+date_trunc,14,5.601
+date_trunc,15,5.494
+date_trunc,16,6.141
+date_trunc,17,7.025
+date_trunc,18,5.992
+date_trunc,19,5.186
+date_trunc,20,5.1
+date_trunc,21,7.07
+date_trunc,22,6.264
+date_trunc,23,6.555
+date_trunc,24,5.232
+date_trunc,25,5.097
+date_trunc,26,4.926
+date_trunc,27,5.271
+date_trunc,28,5.248
+date_trunc,29,5.153
+date_trunc,30,6.043
+date_trunc,31,5.548
+date_trunc,32,5.813
+date_trunc,33,5.105
+date_trunc,34,7.046
+date_trunc,35,6.07
+date_trunc,36,5.947
+date_trunc,37,5.299
+date_trunc,38,4.772
+date_trunc,39,4.759
+date_trunc,40,6.604
+range rewrite,1,0.474
+range rewrite,2,0.474
+range rewrite,3,0.343
+range rewrite,4,0.618
+range rewrite,5,0.326
+range rewrite,6,0.468
+range rewrite,7,0.323
+range rewrite,8,0.328
+range rewrite,9,0.448
+range rewrite,10,0.316
+range rewrite,11,0.328
+range rewrite,12,0.309
+range rewrite,13,0.405
+range rewrite,14,0.389
+range rewrite,15,0.321
+range rewrite,16,0.403
+range rewrite,17,0.439
+range rewrite,18,0.328
+range rewrite,19,0.315
+range rewrite,20,0.321
+range rewrite,21,0.363
+range rewrite,22,0.475
+range rewrite,23,0.405
+range rewrite,24,0.371
+range rewrite,25,0.384
+range rewrite,26,0.313
+range rewrite,27,0.317
+range rewrite,28,0.316
+range rewrite,29,0.309
+range rewrite,30,0.388
+range rewrite,31,0.34
+range rewrite,32,0.314
+range rewrite,33,0.374
+range rewrite,34,0.391
+range rewrite,35,0.462
+range rewrite,36,0.372
+range rewrite,37,0.639
+range rewrite,38,0.334
+range rewrite,39,0.326
+range rewrite,40,0.334

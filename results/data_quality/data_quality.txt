@@ -1,0 +1,28 @@
+1. Completeness
+   meters 60, days 365, half hours expected 1,051,200
+   stored 1,042,803; held back as late and not yet ingested 1,703
+   missing 6,694 (0.64%): simulated gaps and outages, left as gaps
+   readings per meter: fewest 17,340, most 17,409
+2. Uniqueness and validity (all should be 0)
+   duplicate (meter, time) pairs: 0
+   missing energy value: 0
+   energy below 0 or 100 kWh and above: 0
+   time not on a half hour: 0
+3. Quality flags, unusual values and late arrivals
+   flagged estimated: 5,121 (0.49%)
+   energy per half hour: median 0.170, 99.9th percentile 2.536, largest 21.718 kWh
+   readings above 8 kWh: 5 (kept and billed; nothing is silently deleted)
+   arrived a day or more after the half hour: 19,254 (1.85%)
+4. Bad rows the database refuses (each tried, then rolled back)
+   negative energy: refused (CheckViolation)
+   100 kWh in one half hour: refused (CheckViolation)
+   time not on a half hour: refused (CheckViolation)
+   unknown quality code: refused (CheckViolation)
+   meter that does not exist: refused (ForeignKeyViolation)
+   second row for the same meter and time: refused (UniqueViolation)
+   email without @: refused (CheckViolation)
+   second active meter at one premise: refused (UniqueViolation)
+5. Repeats and corrections to an already billed month (rolled back)
+   corrected value sent: 'updated', re-bill requests 0 -> 1
+   same value sent again: 'updated', re-bill requests 1 -> 1
+   rows for that meter and time: 1

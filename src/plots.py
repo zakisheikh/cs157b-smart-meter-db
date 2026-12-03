@@ -30,7 +30,7 @@ def read_csv(path):
 
 
 def bars(ax, labels, values, colors, title, ylabel, fmt):
-    b = ax.bar(labels, values, color=colors)
+    b = ax.bar(labels, values, color=colors, edgecolor=DARK, linewidth=0.8)   # outline keeps pale bars visible
     ax.set_title(title, fontsize=10, loc="left")
     ax.set_ylabel(ylabel)
     ax.spines[["top", "right"]].set_visible(False)
@@ -94,10 +94,11 @@ def main():
     scale = read_csv(args.scaling)
     x = [int(r["readings"]) / 1e6 for r in scale]
     fig, ax = plt.subplots(figsize=(6, 3.2))
-    for col, label, color in [("no_index_ms", "no index", DARK), ("btree_ms", "B+tree (meter_id, read_at)", MID),
-                              ("covering_ms", "covering B+tree", ACCENT)]:
+    for col, label, color, marker, line in [("no_index_ms", "no index", DARK, "o", "-"),
+                                            ("btree_ms", "B+tree (meter_id, read_at)", MID, "s", "--"),
+                                            ("covering_ms", "covering B+tree", ACCENT, "^", ":")]:
         y = [float(r[col]) for r in scale]
-        ax.plot(x, y, marker="o", color=color, label=label)
+        ax.plot(x, y, marker=marker, linestyle=line, color=color, label=label)   # shape and dash, not colour alone
         for xi, yi in zip(x, y):
             ax.annotate(f"{yi:.3g}", (xi, yi), fontsize=7.5, xytext=(4, 4), textcoords="offset points")
     ax.set_yscale("log")

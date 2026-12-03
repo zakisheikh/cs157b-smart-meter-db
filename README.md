@@ -78,6 +78,10 @@ them, run `init`, `generate` and `seed-billing` again to get the application dat
 .venv/bin/python -m src.demo_index                 # 2: one query before and after CREATE INDEX
 .venv/bin/python -m src.concurrency --only S2      # 3: the late reading lost under READ COMMITTED
 
+# Data checks (changes nothing) and statistical tests on query timings (on the application data)
+.venv/bin/python -m src.data_checks
+.venv/bin/python -m src.stats_tests
+
 # Experiments (each takes several minutes)
 # Scalability, Q1 at 20, 60 and 200 meters: ERASES the database (empty at the end)
 .venv/bin/python -m src.scaling --out /tmp/q1_scaling_check.csv   # without --out it replaces results/scaling/q1_scaling.csv
@@ -89,6 +93,9 @@ them, run `init`, `generate` and `seed-billing` again to get the application dat
 The report is `report/report.pdf`. The measured results, query plans, charts and terminal
 captures are in `results/`, and `results/README.md` lists the command that produced each file.
 The ER diagram, relational schema and normalization notes are in `docs/`.
+
+Further write-ups: [data preparation](docs/data_preparation.md), [statistical analysis](docs/statistics.md),
+[bias, ethics and limitations](docs/ethics.md).
 
 ## Team member responsibilities
 

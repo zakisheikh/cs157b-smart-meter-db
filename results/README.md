@@ -14,6 +14,8 @@ Docker VM with 10 CPUs and 8 GB, PostgreSQL 16.6 with the settings in `docker-co
 | `scaling/q1_scaling.csv` (Q1 at 20, 60 and 200 meters) | `python -m src.scaling` (to re-check without replacing it: `--out /tmp/q1_scaling_check.csv`) |
 | `charts/*.png` | `python -m src.plots --label experiments_1m` |
 | `concurrency/scenarios.json`, `scenarios_log.txt` (S2, S4, S6) | `meterctl init`, `meterctl generate --meters 60`, `meterctl seed-billing`, then `python -m src.concurrency --out concurrency` |
+| `data_quality/data_quality.txt` | application data (`init`, `generate --meters 60`, `seed-billing`), then `python -m src.data_checks` |
+| `statistics/` (raw timings, test results, chart) | same application data, then `python -m src.stats_tests` |
 | `terminal/meterctl_usage.txt` | after `meterctl init`, `generate --meters 60`, `seed-billing`: `meterctl bill --month 2025-06`, `meterctl ingest data/generated/late_readings_2025-06.csv`, `meterctl bill --month 2025-06`, `meterctl usage --customer 2 --month 2025-06 \| sed -n '1p;23,40p'` |
 | `terminal/demo_index.txt` | then `python -m src.demo_index \| cut -c1-110` |
 | `terminal/concurrency_s2.txt` | then `python -m src.concurrency --only S2` |

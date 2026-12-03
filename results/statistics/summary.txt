@@ -1,0 +1,17 @@
+40 runs per variant, random order, warm cache; significance level 0.05
+
+Medians and shape (Shapiro-Wilk p below 0.05 means the times are not normally distributed)
+  no index         median   13.335 ms   min   10.892   max   14.587   Shapiro-Wilk p = 0.16
+  B+tree           median    0.371 ms   min    0.157   max    0.589   Shapiro-Wilk p = 7.2e-05
+  covering B+tree  median    0.085 ms   min    0.073   max    0.103   Shapiro-Wilk p = 0.21
+  date_trunc       median    5.787 ms   min    4.759   max    7.070   Shapiro-Wilk p = 0.066
+  range rewrite    median    0.353 ms   min    0.309   max    0.639   Shapiro-Wilk p = 6.4e-06
+
+Test 1, Kruskal-Wallis (do the three index choices differ at all?): H = 105.8, p = 1.1e-23
+
+Test 2, Mann-Whitney U for each pair (p adjusted for four comparisons, Holm method)
+Test 3, 95% bootstrap interval for the speed-up (ratio of medians, 10,000 resamples)
+  no index vs B+tree: U = 1600, adjusted p = 5.7e-14 (significant); B+tree faster in 100.0% of run pairs; speed-up 35.9x [29.0, 61.5]
+  no index vs covering B+tree: U = 1600, adjusted p = 5.7e-14 (significant); covering B+tree faster in 100.0% of run pairs; speed-up 156.9x [146.8, 164.2]
+  B+tree vs covering B+tree: U = 1600, adjusted p = 5.7e-14 (significant); covering B+tree faster in 100.0% of run pairs; speed-up 4.4x [2.5, 5.4]
+  date_trunc vs range rewrite: U = 1600, adjusted p = 5.7e-14 (significant); range rewrite faster in 100.0% of run pairs; speed-up 16.4x [14.4, 18.1]
